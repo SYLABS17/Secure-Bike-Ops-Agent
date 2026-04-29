@@ -1,0 +1,51 @@
+{
+  "scenario_id": "rca_db_synthetic_revenue_decline_graph",
+  "scenario_name": "RCA DB Synthetic Revenue Decline Graph",
+  "database_name": "RCA DB",
+  "database_type": "Neo4j graph database",
+  "purpose": "Represent an end-to-end RCA investigation as connected business knowledge using synthetic demo data.",
+  "business_question": "Why did revenue decline in FY2025 Q4 compared with FY2025 Q3, and what should the business do next?",
+  "graph_entry_points": {
+    "metric": "metric_revenue",
+    "observation": "obs_revenue_decline_qoq",
+    "report": "report_revenue_decline_qoq"
+  },
+  "node_labels": [
+    "Metric",
+    "TimePeriod",
+    "Observation",
+    "Driver",
+    "Segment",
+    "Hypothesis",
+    "Evidence",
+    "Recommendation",
+    "Action",
+    "Owner",
+    "Agent",
+    "DataSource",
+    "Report"
+  ],
+  "relationship_path": "Report -> Observation -> Driver -> Evidence -> Recommendation -> Action -> Owner",
+  "demo_queries": [
+    "Full RCA DB graph",
+    "Executive root cause chain",
+    "Ranked drivers by impact",
+    "Evidence by driver",
+    "Recommendations and owners",
+    "Report to action traceability"
+  ],
+  "synthetic_drivers": [
+    "North America order volume decline",
+    "Product mix shifted away from high-value bikes",
+    "Enterprise account order delays",
+    "Component discounting increased",
+    "Pacific growth partially offset decline"
+  ],
+  "success_criteria": [
+    "Neo4j database can be loaded from schema and seed Cypher files.",
+    "Stakeholders can trace each recommendation to a driver and supporting evidence.",
+    "The graph clearly separates synthetic demo facts from production data.",
+    "The model can be extended to at least one real RCA pilot scenario."
+  ],
+  "human_review_required": true
+}

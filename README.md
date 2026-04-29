@@ -58,6 +58,24 @@ This repository now includes a complete E2E business use-case package that can b
 - [examples/adventureworks_revenue_decline_scenario.json](examples/adventureworks_revenue_decline_scenario.json): machine-readable scenario definition for demos and test harnesses.
 - [examples/sample_rca_report.md](examples/sample_rca_report.md): sample executive RCA report format.
 
+## Neo4j RCA DB Graph Package
+
+The repository also includes a Neo4j graph database package named `RCA DB`. This package uses synthetic demo data to model the RCA investigation as connected business knowledge:
+
+```text
+Report -> Observation -> Driver -> Evidence -> Recommendation -> Action -> Owner
+```
+
+Use this path when the goal is graph explainability, RCA memory, owner accountability, or Neo4j Aura demos. Fabric remains the preferred layer for large-scale numeric aggregation; Neo4j stores the relationships behind the investigation.
+
+- [docs/GRAPH_DB_RCA_DB.md](docs/GRAPH_DB_RCA_DB.md): graph model, schema, tradeoffs, and production hardening.
+- [docs/GRAPH_DB_BUSINESS_CASE.md](docs/GRAPH_DB_BUSINESS_CASE.md): business case for the Neo4j RCA DB layer.
+- [docs/GRAPH_DB_E2E_RUNBOOK.md](docs/GRAPH_DB_E2E_RUNBOOK.md): end-to-end Neo4j Aura demo runbook.
+- [graph/neo4j/README.md](graph/neo4j/README.md): setup instructions for the graph package.
+- [graph/neo4j/schema.cypher](graph/neo4j/schema.cypher): Neo4j constraints and indexes.
+- [graph/neo4j/seed_synthetic_rca_db.cypher](graph/neo4j/seed_synthetic_rca_db.cypher): synthetic RCA DB graph data.
+- [graph/neo4j/rca_db_queries.cypher](graph/neo4j/rca_db_queries.cypher): saved Cypher query pack.
+
 ## High-Level Architecture
 
 ```text
@@ -107,6 +125,7 @@ rca-agent/
 |-- run_direct.py                  Direct Azure AI runner
 |-- run_simple.py                  Minimal runner
 |-- requirements.txt               Python dependencies
+|-- requirements-neo4j.txt         Optional Neo4j loader dependency
 |-- .env.example                   Full placeholder configuration template
 |-- .env.simple                    Minimal placeholder configuration template
 |-- config/
@@ -121,11 +140,23 @@ rca-agent/
 |   |-- E2E_BUSINESS_USE_CASE.md   End-to-end business scenario and workflow
 |   |-- DEMO_RUNBOOK.md            Facilitator script for stakeholder demos
 |   |-- PILOT_AND_OPERATING_PLAN.md Pilot, operating, support, and risk plan
+|   |-- GRAPH_DB_RCA_DB.md         Neo4j RCA DB graph model and architecture
+|   |-- GRAPH_DB_BUSINESS_CASE.md  Business case for graph-backed RCA
+|   |-- GRAPH_DB_E2E_RUNBOOK.md    Neo4j Aura E2E demo runbook
 |   |-- DEPLOYMENT.md              Deployment guide
 |   |-- QUICKSTART.md              Quickstart guide
 |-- examples/
 |   |-- adventureworks_revenue_decline_scenario.json
+|   |-- rca_db_graph_scenario.json
 |   |-- sample_rca_report.md
+|-- graph/
+|   |-- neo4j/
+|       |-- README.md
+|       |-- schema.cypher
+|       |-- seed_synthetic_rca_db.cypher
+|       |-- rca_db_queries.cypher
+|       |-- aura_saved_queries.py
+|       |-- load_rca_db.py
 |-- scripts/
 |   |-- diagnose_auth.py           Azure AI authentication diagnostics
 |   |-- setup_agents_api.py        Azure AI agent creation via REST API
@@ -195,6 +226,16 @@ The agent should not rely on language-model reasoning for every calculation. Det
 7. The validator checks whether evidence supports the claims.
 8. The insight synthesizer connects patterns across analyses.
 9. The report generator produces the final RCA narrative and recommendations.
+
+## RCA DB Graph Investigation Flow
+
+For the Neo4j path, the RCA outcome can be stored and explored as a graph:
+
+1. Create constraints and indexes from [graph/neo4j/schema.cypher](graph/neo4j/schema.cypher).
+2. Load the synthetic RCA DB graph from [graph/neo4j/seed_synthetic_rca_db.cypher](graph/neo4j/seed_synthetic_rca_db.cypher).
+3. Explore the investigation with [graph/neo4j/rca_db_queries.cypher](graph/neo4j/rca_db_queries.cypher).
+4. Trace the executive report to observations, drivers, evidence, recommendations, actions, and owners.
+5. Use the graph model as the production target for RCA memory after governance review.
 
 ## Quick Start
 
@@ -346,6 +387,8 @@ The full table list, notebook example, and SQL view are in [docs/BUSINESS_CASE.m
 
 For a fully packaged scenario with audience, workflow, data requirements, success metrics, and human approval points, see [docs/E2E_BUSINESS_USE_CASE.md](docs/E2E_BUSINESS_USE_CASE.md).
 
+For the Neo4j graph-database version of the scenario, see [docs/GRAPH_DB_RCA_DB.md](docs/GRAPH_DB_RCA_DB.md) and [docs/GRAPH_DB_E2E_RUNBOOK.md](docs/GRAPH_DB_E2E_RUNBOOK.md).
+
 ## Expected Output
 
 The desired report shape is:
@@ -423,10 +466,15 @@ Current validation utilities focus on configuration and integration readiness. B
 - [docs/E2E_BUSINESS_USE_CASE.md](docs/E2E_BUSINESS_USE_CASE.md): complete end-to-end business use case.
 - [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md): stakeholder demo runbook.
 - [docs/PILOT_AND_OPERATING_PLAN.md](docs/PILOT_AND_OPERATING_PLAN.md): pilot and operating model.
+- [docs/GRAPH_DB_RCA_DB.md](docs/GRAPH_DB_RCA_DB.md): Neo4j RCA DB graph model and architecture.
+- [docs/GRAPH_DB_BUSINESS_CASE.md](docs/GRAPH_DB_BUSINESS_CASE.md): business case for graph-backed RCA.
+- [docs/GRAPH_DB_E2E_RUNBOOK.md](docs/GRAPH_DB_E2E_RUNBOOK.md): Neo4j Aura demo runbook.
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): deployment and Azure setup guidance.
 - [docs/QUICKSTART.md](docs/QUICKSTART.md): quickstart workflow.
 - [examples/adventureworks_revenue_decline_scenario.json](examples/adventureworks_revenue_decline_scenario.json): machine-readable scenario definition.
+- [examples/rca_db_graph_scenario.json](examples/rca_db_graph_scenario.json): machine-readable Neo4j RCA DB scenario definition.
 - [examples/sample_rca_report.md](examples/sample_rca_report.md): sample executive RCA output.
+- [graph/neo4j/README.md](graph/neo4j/README.md): Neo4j graph setup instructions.
 - [QUICKSTART_SIMPLE.md](QUICKSTART_SIMPLE.md): minimal setup path.
 - [QUICKSTART_COPILOT.md](QUICKSTART_COPILOT.md): Copilot-oriented quickstart.
 - [REPLICATION_GUIDE.md](REPLICATION_GUIDE.md): replication guide for rebuilding the system.
