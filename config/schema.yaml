@@ -1,0 +1,411 @@
+# AdventureWorks Schema Definition
+# This file helps the RCA Agent understand the data model
+
+database:
+  name: "AdventureWorks"
+  description: "Microsoft AdventureWorks sample database - OLTP version"
+  table_prefix: "adventureworks_"
+
+# Fact Tables - Primary metrics live here
+fact_tables:
+  salesorderheader:
+    description: "Sales order transactions - main revenue fact table"
+    primary_key: "SalesOrderID"
+    measures:
+      - name: "SubTotal"
+        description: "Order subtotal before tax/shipping"
+        aggregation: "SUM"
+      - name: "TaxAmt"
+        description: "Tax amount"
+        aggregation: "SUM"
+      - name: "Freight"
+        description: "Shipping cost"
+        aggregation: "SUM"
+      - name: "TotalDue"
+        description: "Total order amount including tax and freight"
+        aggregation: "SUM"
+      - name: "OrderCount"
+        description: "Count of orders"
+        aggregation: "COUNT"
+        expression: "COUNT(DISTINCT SalesOrderID)"
+    time_dimension: "OrderDate"
+    foreign_keys:
+      - column: "CustomerID"
+        references: "customer.CustomerID"
+      - column: "TerritoryID"
+        references: "salesterritory.TerritoryID"
+      - column: "ShipMethodID"
+        references: "shipmethod.ShipMethodID"
+    status_column: "Status"
+    status_values:
+      1: "In Process"
+      2: "Approved"
+      3: "Backordered"
+      4: "Rejected"
+      5: "Shipped"
+      6: "Cancelled"
+
+  salesorderdetail:
+    description: "Line items for each sales order"
+    primary_key: "SalesOrderDetailID"
+    measures:
+      - name: "OrderQty"
+        description: "Quantity ordered"
+        aggregation: "SUM"
+      - name: "UnitPrice"
+        description: "Unit price"
+        aggregation: "AVG"
+      - name: "LineTotal"
+        description: "Line item total"
+        aggregation: "SUM"
+      - name: "UnitPriceDiscount"
+        description: "Discount percentage"
+        aggregation: "AVG"
+    foreign_keys:
+      - column: "SalesOrderID"
+        references: "salesorderheader.SalesOrderID"
+      - column: "ProductID"
+        references: "product.ProductID"
+      - column: "SpecialOfferID"
+        references: "specialoffer.SpecialOfferID"
+
+# Dimension Tables
+dimension_tables:
+  customer:
+    description: "Customer dimension - individuals and stores"
+    primary_key: "CustomerID"
+    attributes:
+      - name: "CustomerID"
+        description: "Unique customer identifier"
+      - name: "PersonID"
+        description: "Link to person details"
+      - name: "StoreID"
+        description: "Link to store (for B2B)"
+      - name: "TerritoryID"
+        description: "Sales territory"
+    hierarchy:
+      - level: "Territory"
+        column: "TerritoryID"
+      - level: "Customer"
+        column: "CustomerID"
+
+  product:
+    description: "Product dimension"
+    primary_key: "ProductID"
+    attributes:
+      - name: "ProductID"
+        description: "Unique product identifier"
+      - name: "Name"
+        description: "Product name"
+      - name: "ProductNumber"
+        description: "Product SKU"
+      - name: "Color"
+        description: "Product color"
+      - name: "Size"
+        description: "Product size"
+      - name: "Weight"
+        description: "Product weight"
+      - name: "StandardCost"
+        description: "Standard manufacturing cost"
+      - name: "ListPrice"
+        description: "List price"
+      - name: "ProductSubcategoryID"
+        description: "Subcategory link"
+      - name: "ProductModelID"
+        description: "Model link"
+    foreign_keys:
+      - column: "ProductSubcategoryID"
+        references: "productsubcategory.ProductSubcategoryID"
+      - column: "ProductModelID"
+        references: "productmodel.ProductModelID"
+
+  productcategory:
+    description: "Product category - top level"
+    primary_key: "ProductCategoryID"
+    attributes:
+      - name: "ProductCategoryID"
+        description: "Category ID"
+      - name: "Name"
+        description: "Category name (Bikes, Components, Clothing, Accessories)"
+
+  productsubcategory:
+    description: "Product subcategory - second level"
+    primary_key: "ProductSubcategoryID"
+    attributes:
+      - name: "ProductSubcategoryID"
+        description: "Subcategory ID"
+      - name: "ProductCategoryID"
+        description: "Parent category"
+      - name: "Name"
+        description: "Subcategory name"
+    foreign_keys:
+      - column: "ProductCategoryID"
+        references: "productcategory.ProductCategoryID"
+
+  salesterritory:
+    description: "Sales territory/region dimension"
+    primary_key: "TerritoryID"
+    attributes:
+      - name: "TerritoryID"
+        description: "Territory ID"
+      - name: "Name"
+        description: "Territory name"
+      - name: "CountryRegionCode"
+        description: "Country code"
+      - name: "Group"
+        description: "Region group (North America, Europe, Pacific)"
+    hierarchy:
+      - level: "Group"
+        column: "Group"
+      - level: "Country"
+        column: "CountryRegionCode"
+      - level: "Territory"
+        column: "Name"
+
+  shipmethod:
+    description: "Shipping method dimension"
+    primary_key: "ShipMethodID"
+    attributes:
+      - name: "ShipMethodID"
+        description: "Ship method ID"
+      - name: "Name"
+        description: "Shipping carrier name"
+      - name: "ShipBase"
+        description: "Base shipping cost"
+      - name: "ShipRate"
+        description: "Per-unit shipping rate"
+
+  specialoffer:
+    description: "Promotional offers and discounts"
+    primary_key: "SpecialOfferID"
+    attributes:
+      - name: "SpecialOfferID"
+        description: "Offer ID"
+      - name: "Description"
+        description: "Offer description"
+      - name: "DiscountPct"
+        description: "Discount percentage"
+      - name: "Type"
+        description: "Offer type"
+      - name: "Category"
+        description: "Offer category"
+      - name: "StartDate"
+        description: "Promotion start"
+      - name: "EndDate"
+        description: "Promotion end"
+
+  address:
+    description: "Address information"
+    primary_key: "AddressID"
+    attributes:
+      - name: "AddressID"
+        description: "Address ID"
+      - name: "AddressLine1"
+        description: "Street address"
+      - name: "City"
+        description: "City"
+      - name: "StateProvinceID"
+        description: "State/Province"
+      - name: "PostalCode"
+        description: "Postal/ZIP code"
+
+# Analysis Dimensions - What dimensions to analyze for RCA
+analysis_dimensions:
+  time:
+    - name: "Year"
+      expression: "YEAR(OrderDate)"
+    - name: "Quarter"
+      expression: "CONCAT('Q', DATEPART(QUARTER, OrderDate))"
+    - name: "Month"
+      expression: "MONTH(OrderDate)"
+    - name: "MonthName"
+      expression: "DATENAME(MONTH, OrderDate)"
+    - name: "Week"
+      expression: "DATEPART(WEEK, OrderDate)"
+    - name: "DayOfWeek"
+      expression: "DATENAME(WEEKDAY, OrderDate)"
+  
+  geography:
+    - name: "Region"
+      table: "salesterritory"
+      column: "Group"
+    - name: "Country"
+      table: "salesterritory"
+      column: "CountryRegionCode"
+    - name: "Territory"
+      table: "salesterritory"
+      column: "Name"
+  
+  product:
+    - name: "Category"
+      table: "productcategory"
+      column: "Name"
+      join_path: ["product", "productsubcategory", "productcategory"]
+    - name: "Subcategory"
+      table: "productsubcategory"
+      column: "Name"
+      join_path: ["product", "productsubcategory"]
+    - name: "ProductName"
+      table: "product"
+      column: "Name"
+    - name: "Color"
+      table: "product"
+      column: "Color"
+    - name: "Size"
+      table: "product"
+      column: "Size"
+  
+  order:
+    - name: "Status"
+      table: "salesorderheader"
+      column: "Status"
+    - name: "OnlineOrderFlag"
+      table: "salesorderheader"
+      column: "OnlineOrderFlag"
+    - name: "ShipMethod"
+      table: "shipmethod"
+      column: "Name"
+
+# Key Business Metrics for RCA
+business_metrics:
+  revenue:
+    name: "Total Revenue"
+    description: "Total sales revenue"
+    sql: "SUM(TotalDue)"
+    table: "salesorderheader"
+    trend_expectation: "increasing"
+    
+  order_count:
+    name: "Order Count"
+    description: "Number of orders"
+    sql: "COUNT(DISTINCT SalesOrderID)"
+    table: "salesorderheader"
+    trend_expectation: "increasing"
+    
+  average_order_value:
+    name: "Average Order Value"
+    description: "Average revenue per order"
+    sql: "AVG(TotalDue)"
+    table: "salesorderheader"
+    trend_expectation: "stable"
+    
+  units_sold:
+    name: "Units Sold"
+    description: "Total quantity of items sold"
+    sql: "SUM(OrderQty)"
+    table: "salesorderdetail"
+    trend_expectation: "increasing"
+    
+  gross_margin:
+    name: "Gross Margin"
+    description: "Profit margin percentage"
+    sql: "(SUM(LineTotal) - SUM(p.StandardCost * OrderQty)) / NULLIF(SUM(LineTotal), 0)"
+    table: "salesorderdetail"
+    join: "product p ON salesorderdetail.ProductID = p.ProductID"
+    trend_expectation: "stable"
+    
+  discount_rate:
+    name: "Discount Rate"
+    description: "Average discount applied"
+    sql: "AVG(UnitPriceDiscount)"
+    table: "salesorderdetail"
+    trend_expectation: "stable"
+
+# Common RCA Scenarios
+rca_scenarios:
+  revenue_drop:
+    name: "Revenue Drop Analysis"
+    description: "Investigate why revenue decreased"
+    primary_metric: "revenue"
+    drill_dimensions:
+      - "Region"
+      - "Category"
+      - "Territory"
+      - "Month"
+      - "OnlineOrderFlag"
+    hypotheses:
+      - "Regional performance decline"
+      - "Product category underperformance"
+      - "Seasonal factors"
+      - "Channel mix shift"
+      - "Pricing/discount changes"
+      
+  order_volume_decline:
+    name: "Order Volume Decline"
+    description: "Investigate why order count decreased"
+    primary_metric: "order_count"
+    drill_dimensions:
+      - "Region"
+      - "OnlineOrderFlag"
+      - "DayOfWeek"
+      - "Category"
+    hypotheses:
+      - "Customer acquisition slowdown"
+      - "Channel issues"
+      - "Seasonal patterns"
+      - "Competitive pressure"
+      
+  margin_erosion:
+    name: "Margin Erosion"
+    description: "Investigate declining profit margins"
+    primary_metric: "gross_margin"
+    drill_dimensions:
+      - "Category"
+      - "Subcategory"
+      - "ProductName"
+      - "Region"
+    hypotheses:
+      - "Product mix shift to lower-margin items"
+      - "Increased discounting"
+      - "Cost increases"
+      - "Channel mix changes"
+      
+  aov_decline:
+    name: "Average Order Value Decline"
+    description: "Investigate why AOV decreased"
+    primary_metric: "average_order_value"
+    drill_dimensions:
+      - "Category"
+      - "OnlineOrderFlag"
+      - "Region"
+      - "Month"
+    hypotheses:
+      - "Product mix shift"
+      - "Promotion effectiveness"
+      - "Customer segment changes"
+      - "Pricing changes"
+
+# Join Paths for Complex Queries
+join_paths:
+  order_to_product:
+    description: "Join orders to products"
+    path:
+      - from: "salesorderheader"
+        to: "salesorderdetail"
+        on: "SalesOrderID"
+      - from: "salesorderdetail"
+        to: "product"
+        on: "ProductID"
+        
+  order_to_category:
+    description: "Join orders to product categories"
+    path:
+      - from: "salesorderheader"
+        to: "salesorderdetail"
+        on: "SalesOrderID"
+      - from: "salesorderdetail"
+        to: "product"
+        on: "ProductID"
+      - from: "product"
+        to: "productsubcategory"
+        on: "ProductSubcategoryID"
+      - from: "productsubcategory"
+        to: "productcategory"
+        on: "ProductCategoryID"
+        
+  order_to_territory:
+    description: "Join orders to territory"
+    path:
+      - from: "salesorderheader"
+        to: "salesterritory"
+        on: "TerritoryID"
