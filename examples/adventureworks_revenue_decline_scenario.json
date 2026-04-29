@@ -1,0 +1,74 @@
+{
+  "scenario_id": "adventureworks_revenue_decline_qoq",
+  "scenario_name": "AdventureWorks Revenue Decline Quarter-Over-Quarter",
+  "business_question": "Why did AdventureWorks revenue decline in the current quarter compared with the previous quarter, and what should we do about it?",
+  "audience": [
+    "Chief Revenue Officer",
+    "Sales Operations Lead",
+    "Finance Analyst",
+    "Product Management Lead",
+    "Data Analytics Owner"
+  ],
+  "metric": {
+    "name": "Revenue",
+    "calculation": "SUM(linetotal)",
+    "grain": "sales order line"
+  },
+  "baseline_period": {
+    "label": "Previous quarter",
+    "example": "Q3"
+  },
+  "comparison_period": {
+    "label": "Current quarter",
+    "example": "Q4"
+  },
+  "required_dimensions": [
+    "territory_group",
+    "territory_name",
+    "category_name",
+    "subcategory_name",
+    "product_name",
+    "customerid",
+    "orderdate"
+  ],
+  "recommended_measures": [
+    "revenue",
+    "order_count",
+    "unit_count",
+    "average_selling_price",
+    "discount_rate",
+    "customer_count"
+  ],
+  "fabric": {
+    "lakehouse_name": "RCAAdventureWorksLH",
+    "gold_view": "adventureworks_sales_rca",
+    "table_prefix": "adventureworks_"
+  },
+  "analysis_plan": [
+    "Calculate total revenue for baseline and comparison periods.",
+    "Calculate total variance and percent variance.",
+    "Break down variance by territory group and territory name.",
+    "Break down variance by product category and subcategory.",
+    "Identify top customers contributing to the decline.",
+    "Run Pareto analysis on negative contributors.",
+    "Run anomaly detection on order values and category trends.",
+    "Separate volume, rate, and mix hypotheses where data allows.",
+    "Create ranked root causes with evidence and confidence."
+  ],
+  "expected_report_sections": [
+    "Executive summary",
+    "Top root causes",
+    "Variance contribution table",
+    "Supporting evidence",
+    "Confidence and caveats",
+    "Recommended actions",
+    "Follow-up measurement plan"
+  ],
+  "success_criteria": [
+    "Report generated in under 60 minutes during pilot.",
+    "Top root causes include quantified contribution evidence.",
+    "Findings include caveats and data quality notes.",
+    "Business owner can identify at least one action from the report."
+  ],
+  "human_review_required": true
+}

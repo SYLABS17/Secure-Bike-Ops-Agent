@@ -48,6 +48,16 @@ The first recommended demonstration uses AdventureWorks data loaded into a Micro
 
 Read the full business case, ROI model, and AdventureWorks Lakehouse setup plan in [docs/BUSINESS_CASE.md](docs/BUSINESS_CASE.md).
 
+## End-To-End Business Use-Case Package
+
+This repository now includes a complete E2E business use-case package that can be used for stakeholder demos, pilot planning, and production handoff:
+
+- [docs/E2E_BUSINESS_USE_CASE.md](docs/E2E_BUSINESS_USE_CASE.md): the complete AdventureWorks revenue decline scenario from executive question to business action.
+- [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md): a facilitator runbook for a 30-45 minute business and technical demo.
+- [docs/PILOT_AND_OPERATING_PLAN.md](docs/PILOT_AND_OPERATING_PLAN.md): pilot scope, operating model, support model, risks, and go/no-go criteria.
+- [examples/adventureworks_revenue_decline_scenario.json](examples/adventureworks_revenue_decline_scenario.json): machine-readable scenario definition for demos and test harnesses.
+- [examples/sample_rca_report.md](examples/sample_rca_report.md): sample executive RCA report format.
+
 ## High-Level Architecture
 
 ```text
@@ -108,8 +118,14 @@ rca-agent/
 |   |-- architecture.md            Complete architecture and component design
 |   |-- approach.md                RCA methodology, decisions, and tradeoffs
 |   |-- BUSINESS_CASE.md           Business case and AdventureWorks Lakehouse plan
+|   |-- E2E_BUSINESS_USE_CASE.md   End-to-end business scenario and workflow
+|   |-- DEMO_RUNBOOK.md            Facilitator script for stakeholder demos
+|   |-- PILOT_AND_OPERATING_PLAN.md Pilot, operating, support, and risk plan
 |   |-- DEPLOYMENT.md              Deployment guide
 |   |-- QUICKSTART.md              Quickstart guide
+|-- examples/
+|   |-- adventureworks_revenue_decline_scenario.json
+|   |-- sample_rca_report.md
 |-- scripts/
 |   |-- diagnose_auth.py           Azure AI authentication diagnostics
 |   |-- setup_agents_api.py        Azure AI agent creation via REST API
@@ -328,6 +344,8 @@ The full table list, notebook example, and SQL view are in [docs/BUSINESS_CASE.m
 - Are there anomalous customers or orders affecting the result?
 - Which recommendations should sales operations act on first?
 
+For a fully packaged scenario with audience, workflow, data requirements, success metrics, and human approval points, see [docs/E2E_BUSINESS_USE_CASE.md](docs/E2E_BUSINESS_USE_CASE.md).
+
 ## Expected Output
 
 The desired report shape is:
@@ -402,8 +420,13 @@ Current validation utilities focus on configuration and integration readiness. B
 - [docs/architecture.md](docs/architecture.md): complete architecture and component design.
 - [docs/approach.md](docs/approach.md): implementation approach, RCA methodology, and architecture tradeoffs.
 - [docs/BUSINESS_CASE.md](docs/BUSINESS_CASE.md): business case, ROI model, and AdventureWorks Lakehouse plan.
+- [docs/E2E_BUSINESS_USE_CASE.md](docs/E2E_BUSINESS_USE_CASE.md): complete end-to-end business use case.
+- [docs/DEMO_RUNBOOK.md](docs/DEMO_RUNBOOK.md): stakeholder demo runbook.
+- [docs/PILOT_AND_OPERATING_PLAN.md](docs/PILOT_AND_OPERATING_PLAN.md): pilot and operating model.
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): deployment and Azure setup guidance.
 - [docs/QUICKSTART.md](docs/QUICKSTART.md): quickstart workflow.
+- [examples/adventureworks_revenue_decline_scenario.json](examples/adventureworks_revenue_decline_scenario.json): machine-readable scenario definition.
+- [examples/sample_rca_report.md](examples/sample_rca_report.md): sample executive RCA output.
 - [QUICKSTART_SIMPLE.md](QUICKSTART_SIMPLE.md): minimal setup path.
 - [QUICKSTART_COPILOT.md](QUICKSTART_COPILOT.md): Copilot-oriented quickstart.
 - [REPLICATION_GUIDE.md](REPLICATION_GUIDE.md): replication guide for rebuilding the system.
