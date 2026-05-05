@@ -27,7 +27,7 @@ Create a Neo4j `RCA DB` that stores RCA investigations as a business graph:
 Business Question -> Observation -> Driver -> Evidence -> Recommendation -> Action -> Owner
 ```
 
-The first E2E demo uses synthetic revenue decline data. Production deployments can connect the same model to Fabric, CRM, ERP, support, supply chain, or finance data.
+The first E2E demo uses synthetic revenue decline data. Production deployments can connect the same model to Databricks, CRM, ERP, support, supply chain, or finance data.
 
 ## Target Users
 
@@ -111,4 +111,4 @@ The synthetic graph includes:
 
 ## Recommended Decision
 
-Proceed with `RCA DB` as the graph memory and explainability layer for the RCA Agent. Keep Fabric or SQL systems responsible for heavy metric aggregation, and use Neo4j for relationship reasoning, traceability, pattern reuse, and business accountability.
+Proceed with `RCA DB` as the graph memory and explainability layer for the RCA Agent. Keep Databricks or SQL systems responsible for heavy metric aggregation, and use Neo4j for relationship reasoning, traceability, pattern reuse, and business accountability.

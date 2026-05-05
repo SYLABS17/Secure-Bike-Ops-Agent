@@ -94,14 +94,14 @@ class ManualAgentOrchestrator:
         
         Args:
             project_connection_string: Azure AI Foundry connection string
-            agent_ids: Dict mapping role names to agent IDs
+            agent_ids: Dict mapping role names to HTTP paths
             tool_handlers: Dict mapping tool names to handler functions
             on_phase_update: Callback for phase updates (for UI)
             on_agent_response: Callback for agent responses (for UI)
         """
         self.connection_string = project_connection_string or os.getenv("AZURE_AI_PROJECT_CONNECTION_STRING")
         
-        # Load agent IDs from environment if not provided
+        # Load HTTP paths from environment if not provided
         self.agent_ids = agent_ids or {
             "orchestrator": os.getenv("AGENT_ORCHESTRATOR_ID"),
             "data_retrieval": os.getenv("AGENT_DATA_RETRIEVAL_ID"),

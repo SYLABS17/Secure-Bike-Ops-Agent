@@ -136,16 +136,16 @@ The system matches your agents by name patterns:
 
 ---
 
-## Optional: Add Fabric Data Agent
+## Optional: Add Databricks SQL
 
 For natural language data queries, add these to `.env`:
 
 ```env
-FABRIC_WORKSPACE_ID=your-workspace-guid
-FABRIC_DATA_AGENT_ID=your-data-agent-guid
+DATABRICKS_SERVER_HOSTNAME=your-workspace-guid
+DATABRICKS_HTTP_PATH=your-data-agent-guid
 ```
 
-Without Fabric Data Agent, the system still works - it just won't have real-time data access.
+Without Databricks SQL, the system still works - it just won't have real-time data access.
 
 ---
 
@@ -203,8 +203,8 @@ User Question
 ### "Authentication failed"
 - Run `az login` to authenticate with Azure
 
-### "Fabric query failed"
-- Set `FABRIC_WORKSPACE_ID` and `FABRIC_DATA_AGENT_ID`
+### "Databricks query failed"
+- Set `DATABRICKS_SERVER_HOSTNAME` and `DATABRICKS_HTTP_PATH`
 - Or the system will work without real-time data
 
 ---

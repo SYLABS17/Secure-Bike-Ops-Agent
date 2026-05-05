@@ -35,14 +35,14 @@ def check_environment():
     
     required = {
         "AZURE_AI_PROJECT_CONNECTION_STRING": "Azure AI Foundry connection",
-        "FABRIC_SQL_ENDPOINT": "Fabric SQL endpoint",
-        "FABRIC_DATABASE_NAME": "Database/Lakehouse name",
-        "FABRIC_TENANT_ID": "Azure AD Tenant ID",
+        "DATABRICKS_SERVER_HOSTNAME": "Databricks server hostname",
+        "DATABRICKS_HTTP_PATH": "Databricks SQL warehouse HTTP path",
+        "DATABRICKS_TOKEN": "Databricks access token",
     }
     
     optional = {
-        "FABRIC_CLIENT_ID": "Service Principal Client ID",
-        "FABRIC_CLIENT_SECRET": "Service Principal Secret",
+        "DATABRICKS_CATALOG": "Unity Catalog catalog",
+        "DATABRICKS_SCHEMA": "Unity Catalog schema",
     }
     
     all_required_set = True
@@ -61,7 +61,7 @@ def check_environment():
         if value:
             print_status(desc, True, "Set")
         else:
-            print_status(desc, False, "Not set (will use DefaultAzureCredential)")
+            print_status(desc, False, "Not set (will use connector default)")
     
     return all_required_set
 
@@ -71,7 +71,7 @@ def check_imports():
     print_header("2. Module Imports")
     
     modules = [
-        ("src.data.fabric_connector", "Fabric Connector"),
+        ("src.data.databricks_connector", "Databricks Connector"),
         ("src.data.query_builder", "Query Builder"),
         ("src.data.schema_registry", "Schema Registry"),
         ("src.analytics.pareto", "Pareto Analysis"),
@@ -99,7 +99,7 @@ def check_dependencies():
     packages = [
         ("azure.identity", "Azure Identity"),
         ("azure.ai.projects", "Azure AI Projects"),
-        ("pyodbc", "ODBC Driver"),
+        ("databricks.sql", "Databricks SQL connector"),
         ("pandas", "Pandas"),
         ("scipy", "SciPy"),
         ("yaml", "PyYAML"),
@@ -148,46 +148,33 @@ def check_schema():
         return False
 
 
-def check_fabric_connection():
-    """Test Fabric SQL connection"""
-    print_header("5. Fabric SQL Connection")
+def check_databricks_connection():
+    """Test Databricks SQL connection"""
+    print_header("5. Databricks SQL Connection")
     
     from dotenv import load_dotenv
     load_dotenv()
     
-    sql_endpoint = os.getenv("FABRIC_SQL_ENDPOINT")
-    if not sql_endpoint:
-        print_status("Connection test", False, "FABRIC_SQL_ENDPOINT not set")
+    server_hostname = os.getenv("DATABRICKS_SERVER_HOSTNAME")
+    http_path = os.getenv("DATABRICKS_HTTP_PATH")
+    access_token = os.getenv("DATABRICKS_TOKEN")
+    if not server_hostname or not http_path or not access_token:
+        print_status("Connection test", False, "DATABRICKS_SERVER_HOSTNAME, DATABRICKS_HTTP_PATH, or DATABRICKS_TOKEN not set")
         return False
     
-    print("  Attempting to connect to Fabric SQL endpoint...")
-    print(f"  Endpoint: {sql_endpoint}")
+    print("  Attempting to connect to Databricks SQL warehouse...")
+    print(f"  Host: {server_hostname}")
     
     try:
-        import pyodbc
-        from azure.identity import DefaultAzureCredential
-        import struct
-        
-        # Get token
-        credential = DefaultAzureCredential()
-        token = credential.get_token("https://database.windows.net/.default")
-        
-        print_status("Azure authentication", True, "Token acquired")
-        
-        # Create token struct
-        token_bytes = token.token.encode("utf-16-le")
-        token_struct = struct.pack(f'<I{len(token_bytes)}s', len(token_bytes), token_bytes)
-        
-        # Connect
-        database = os.getenv("FABRIC_DATABASE_NAME", "")
-        conn_str = (
-            f"DRIVER={{ODBC Driver 18 for SQL Server}};"
-            f"SERVER={sql_endpoint};"
-            f"DATABASE={database};"
-            f"Encrypt=yes;TrustServerCertificate=no;"
+        from databricks import sql
+
+        conn = sql.connect(
+            server_hostname=server_hostname.replace("https://", "").rstrip("/"),
+            http_path=http_path,
+            access_token=access_token,
+            catalog=os.getenv("DATABRICKS_CATALOG") or None,
+            schema=os.getenv("DATABRICKS_SCHEMA") or None,
         )
-        
-        conn = pyodbc.connect(conn_str, attrs_before={1256: token_struct}, timeout=30)
         print_status("SQL connection", True, "Connected!")
         
         # Test query
@@ -197,13 +184,11 @@ def check_fabric_connection():
         print_status("Test query", True, "Executed successfully")
         
         # List tables
-        prefix = os.getenv("FABRIC_TABLE_PREFIX", "adventureworks_")
+        prefix = os.getenv("DATABRICKS_TABLE_PREFIX", "adventureworks_")
         cursor.execute(f"""
-            SELECT TABLE_NAME 
-            FROM INFORMATION_SCHEMA.TABLES 
-            WHERE TABLE_NAME LIKE '{prefix}%'
+            SHOW TABLES LIKE '{prefix}*'
         """)
-        tables = [row[0] for row in cursor.fetchall()]
+        tables = [row[-1] for row in cursor.fetchall()]
         
         if tables:
             print_status("AdventureWorks tables", True, f"Found {len(tables)} tables")
@@ -217,15 +202,12 @@ def check_fabric_connection():
         conn.close()
         return True
         
-    except pyodbc.Error as e:
+    except Exception as e:
         print_status("SQL connection", False, str(e)[:100])
         print("\n  Troubleshooting:")
-        print("  - Check FABRIC_SQL_ENDPOINT is correct")
-        print("  - Verify Service Principal has Fabric workspace access")
-        print("  - Ensure ODBC Driver 18 is installed")
-        return False
-    except Exception as e:
-        print_status("Connection test", False, str(e)[:100])
+        print("  - Check DATABRICKS_SERVER_HOSTNAME and DATABRICKS_HTTP_PATH are correct")
+        print("  - Verify DATABRICKS_TOKEN has SQL Warehouse access")
+        print("  - Ensure databricks-sql-connector is installed")
         return False
 
 
@@ -278,14 +260,14 @@ def main():
     
     # Only test connections if basic setup is OK
     if results["env"] and results["deps"]:
-        results["fabric"] = check_fabric_connection()
+        results["databricks"] = check_databricks_connection()
         results["azure_ai"] = check_azure_ai()
     else:
-        print_header("5. Fabric SQL Connection")
+        print_header("5. Databricks SQL Connection")
         print("  ⊘ Skipped - Fix environment variables first")
         print_header("6. Azure AI Foundry Connection")
         print("  ⊘ Skipped - Fix environment variables first")
-        results["fabric"] = False
+        results["databricks"] = False
         results["azure_ai"] = False
     
     # Summary
@@ -307,8 +289,8 @@ def main():
             print("\n  → Copy .env.example to .env and fill in your values")
         if not results["deps"]:
             print("\n  → Run: pip install -r requirements.txt")
-        if not results["fabric"]:
-            print("\n  → Check Fabric setup in docs/DEPLOYMENT.md")
+        if not results["databricks"]:
+            print("\n  → Check Databricks setup in docs/DEPLOYMENT.md")
         if not results["azure_ai"]:
             print("\n  → Verify Azure AI Foundry project exists")
     

@@ -1,9 +1,9 @@
 """
-Fabric Agent Orchestrator
+Databricks Agent Orchestrator
 =========================
 
-Simplified orchestrator that uses Fabric Data Agent for all data queries.
-No SQL configuration needed - just point to your Fabric Data Agent!
+Simplified orchestrator that uses Databricks SQL for all data queries.
+No SQL configuration needed - just point to your Databricks SQL!
 """
 
 import os
@@ -43,8 +43,8 @@ class InvestigationState:
     question: str
     current_phase: Phase = Phase.INITIALIZATION
     
-    # Data from Fabric Data Agent
-    fabric_data: List[Dict] = field(default_factory=list)
+    # Data from Databricks SQL
+    databricks_data: List[Dict] = field(default_factory=list)
     hypotheses: str = ""
     analysis: str = ""
     final_report: str = ""
@@ -56,83 +56,35 @@ class InvestigationState:
     errors: List[str] = field(default_factory=list)
 
 
-class FabricDataAgentClient:
-    """Simple client for Fabric Data Agent."""
-    
-    FABRIC_API_BASE = "https://api.fabric.microsoft.com/v1"
-    FABRIC_SCOPE = "https://api.fabric.microsoft.com/.default"
-    
-    def __init__(self):
-        self.workspace_id = os.getenv("FABRIC_WORKSPACE_ID", "")
-        self.agent_id = os.getenv("FABRIC_DATA_AGENT_ID", "")
-        self.tenant_id = os.getenv("FABRIC_TENANT_ID", "")
-        
-        # Use DefaultAzureCredential (works with az login, managed identity, etc.)
-        self._credential = DefaultAzureCredential()
-        self._session_id = None
-        
-        if not self.workspace_id or not self.agent_id:
-            logger.warning("Fabric Data Agent not fully configured")
-    
-    def _get_token(self) -> str:
-        """Get access token."""
-        token = self._credential.get_token(self.FABRIC_SCOPE)
-        return token.token
-    
+class DatabricksSQLClient:
+    """Simple client that routes approved RCA questions to Databricks SQL templates."""
+
     def query(self, question: str, context: str = None) -> Dict[str, Any]:
-        """Query the Fabric Data Agent."""
-        import requests
-        
-        url = f"{self.FABRIC_API_BASE}/workspaces/{self.workspace_id}/dataAgents/{self.agent_id}/chat"
-        
-        messages = []
-        if context:
-            messages.append({"role": "system", "content": context})
-        messages.append({"role": "user", "content": question})
-        
-        payload = {"messages": messages}
-        if self._session_id:
-            payload["sessionId"] = self._session_id
-        
-        headers = {
-            "Authorization": f"Bearer {self._get_token()}",
-            "Content-Type": "application/json"
-        }
-        
+        """Query Databricks SQL using the shared SQL fallback templates."""
         try:
-            response = requests.post(url, headers=headers, json=payload, timeout=120)
-            
-            if response.status_code == 200:
-                result = response.json()
-                self._session_id = result.get("sessionId")
-                return {
-                    "success": True,
-                    "response": result.get("response", result.get("message", str(result))),
-                    "data": result.get("data"),
-                    "sql": result.get("sqlQuery")
-                }
-            else:
-                return {
-                    "success": False,
-                    "error": f"HTTP {response.status_code}: {response.text}"
-                }
-        except Exception as e:
+            from src.tools.databricks_sql_tool import query_databricks_sql_fallback
+
+            result = json.loads(query_databricks_sql_fallback(question))
             return {
-                "success": False,
-                "error": str(e)
+                "success": result.get("success", False),
+                "response": json.dumps(result, default=str),
+                "data": result.get("data"),
+                "sql": result.get("query"),
             }
+        except Exception as exc:
+            return {"success": False, "error": str(exc)}
     
     def reset_session(self):
         """Reset conversation session."""
         self._session_id = None
 
 
-class FabricAgentOrchestrator:
+class DatabricksAgentOrchestrator:
     """
-    Simplified orchestrator using Fabric Data Agent.
+    Simplified orchestrator using Databricks SQL.
     
     This orchestrator uses a single GPT-4 agent that:
-    1. Queries your Fabric Data Agent for data
+    1. Queries your Databricks SQL for data
     2. Generates hypotheses
     3. Analyzes findings
     4. Produces a report
@@ -174,14 +126,14 @@ Structure your analysis clearly with sections for:
             credential=DefaultAzureCredential()
         )
         
-        # Initialize Fabric Data Agent client
-        self.fabric_client = FabricDataAgentClient()
+        # Initialize Databricks SQL client
+        self.databricks_client = DatabricksSQLClient()
         
         # Create or get RCA agent
         self._agent_id = None
         self._thread_id = None
         
-        logger.info("Fabric Agent Orchestrator initialized")
+        logger.info("Databricks Agent Orchestrator initialized")
     
     def _notify_phase(self, phase: Phase, message: str):
         """Notify about phase change."""
@@ -194,12 +146,12 @@ Structure your analysis clearly with sections for:
         if self.on_data_retrieved:
             self.on_data_retrieved(source, data)
     
-    async def _query_fabric_data(self, question: str, state: InvestigationState) -> str:
-        """Query Fabric Data Agent and return response."""
-        logger.info(f"Querying Fabric Data Agent: {question[:100]}...")
+    async def _query_databricks_data(self, question: str, state: InvestigationState) -> str:
+        """Query Databricks SQL and return response."""
+        logger.info(f"Querying Databricks SQL: {question[:100]}...")
         
         context = f"This is for an RCA investigation about: {state.question}"
-        result = self.fabric_client.query(question, context)
+        result = self.databricks_client.query(question, context)
         
         state.data_queries += 1
         
@@ -212,22 +164,22 @@ Structure your analysis clearly with sections for:
             if data:
                 formatted += f"\n\n**Data:** {json.dumps(data, indent=2)[:2000]}"
             
-            state.fabric_data.append({
+            state.databricks_data.append({
                 "query": question,
                 "response": response,
                 "data": data
             })
             
-            self._notify_data("Fabric Data Agent", formatted)
+            self._notify_data("Databricks SQL", formatted)
             return formatted
         else:
             error = result.get("error", "Unknown error")
-            logger.error(f"Fabric query failed: {error}")
+            logger.error(f"Databricks query failed: {error}")
             return f"Data query failed: {error}"
     
     async def _create_rca_agent(self) -> str:
         """Create or get RCA agent."""
-        # Check if we have a pre-configured agent ID
+        # Check if we have a pre-configured HTTP path
         agent_id = os.getenv("AGENT_RCA_ANALYST_ID")
         if agent_id:
             return agent_id
@@ -288,7 +240,7 @@ Structure your analysis clearly with sections for:
     
     async def investigate(self, question: str) -> Dict[str, Any]:
         """
-        Run a full RCA investigation using Fabric Data Agent.
+        Run a full RCA investigation using Databricks SQL.
         """
         state = InvestigationState(
             investigation_id=str(uuid.uuid4())[:8],
@@ -301,7 +253,7 @@ Structure your analysis clearly with sections for:
             # ================================================================
             # PHASE 1: DATA RETRIEVAL
             # ================================================================
-            self._notify_phase(Phase.DATA_RETRIEVAL, "Querying Fabric Data Agent...")
+            self._notify_phase(Phase.DATA_RETRIEVAL, "Querying Databricks SQL...")
             state.current_phase = Phase.DATA_RETRIEVAL
             phase_start = time.time()
             
@@ -314,7 +266,7 @@ Structure your analysis clearly with sections for:
             
             data_summary = []
             for dq in data_questions:
-                result = await self._query_fabric_data(dq, state)
+                result = await self._query_databricks_data(dq, state)
                 data_summary.append(result)
                 await asyncio.sleep(0.5)  # Small delay between queries
             
@@ -331,7 +283,7 @@ Structure your analysis clearly with sections for:
 Based on this business question: "{question}"
 
 And the following data retrieved from the business intelligence system:
-{json.dumps([d.get('response', '') for d in state.fabric_data], indent=2)[:4000]}
+{json.dumps([d.get('response', '') for d in state.databricks_data], indent=2)[:4000]}
 
 Generate 5-7 testable hypotheses about what might be causing the situation.
 For each hypothesis:
@@ -350,9 +302,9 @@ For each hypothesis:
             state.current_phase = Phase.ANALYSIS
             phase_start = time.time()
             
-            # Ask Fabric for more specific data based on hypotheses
+            # Ask Databricks for more specific data based on hypotheses
             analysis_question = f"Based on these hypotheses: {state.hypotheses[:1000]}... what additional data breakdown would help test them for: {question}"
-            additional_data = await self._query_fabric_data(analysis_question, state)
+            additional_data = await self._query_databricks_data(analysis_question, state)
             
             analysis_prompt = f"""
 Now analyze the data to identify root causes.
@@ -363,7 +315,7 @@ Hypotheses:
 {state.hypotheses[:2000]}
 
 Data Retrieved:
-{json.dumps([d.get('response', '') for d in state.fabric_data], indent=2)[:4000]}
+{json.dumps([d.get('response', '') for d in state.databricks_data], indent=2)[:4000]}
 
 Perform:
 1. Contribution analysis - which factors contribute most to the change
@@ -424,7 +376,7 @@ Format the report in clear markdown.
                 "data_queries": state.data_queries,
                 "data_summary": "\n\n---\n\n".join([
                     f"**Query {i+1}:** {d.get('query', '')}\n\n{d.get('response', '')}" 
-                    for i, d in enumerate(state.fabric_data)
+                    for i, d in enumerate(state.databricks_data)
                 ]),
                 "phase_timings": state.phase_timings,
                 "total_time_ms": total_time,
@@ -456,8 +408,8 @@ Format the report in clear markdown.
         except:
             pass
         
-        # Reset Fabric session
-        self.fabric_client.reset_session()
+        # Reset Databricks session
+        self.databricks_client.reset_session()
 
 
 # ============================================================================
@@ -483,7 +435,7 @@ async def run_simple_investigation(question: str, verbose: bool = True) -> Dict[
         if verbose:
             print(f"   📈 Data from {source}: {data[:200]}...")
     
-    orchestrator = FabricAgentOrchestrator(
+    orchestrator = DatabricksAgentOrchestrator(
         on_phase_update=on_phase,
         on_data_retrieved=on_data
     )

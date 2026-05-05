@@ -7,7 +7,7 @@ This document describes the complete architecture for the Enterprise RCA Agent: 
 The architecture is optimized for:
 
 - Explainable business root cause analysis.
-- Governed access to enterprise data in Microsoft Fabric.
+- Governed access to enterprise data in Azure Databricks.
 - Separation between language-model reasoning and deterministic analytics.
 - Secure handling of endpoints, secrets, workspace identifiers, and tenant information.
 - Extensibility across data domains beyond AdventureWorks.
@@ -58,8 +58,8 @@ The architecture does not attempt to:
 +------------------------------------+      +------------------------------------+
 |             Tool Layer             |      |             Data Layer             |
 |                                    |      |                                    |
-|  Fabric SQL Tool                   |      |  Microsoft Fabric Lakehouse        |
-|  Fabric Data Agent Tool            |      |  SQL Analytics Endpoint            |
+|  Databricks SQL Tool                   |      |  Azure Databricks Lakehouse        |
+|  Databricks SQL Tool            |      |  SQL Analytics Endpoint            |
 |  Pareto Analyzer                   |      |  AdventureWorks Delta Tables       |
 |  Contribution Analyzer             |      |  Gold RCA Views                    |
 |  Anomaly Detector                  |      |  Future Enterprise Domains         |
@@ -83,8 +83,8 @@ The architecture does not attempt to:
 | Orchestration | Azure AI orchestration | `src/agent/orchestrator.py`, `src/agent/manual_orchestrator.py`, `src/agent/auto_discovery_orchestrator.py` | Coordinates specialist agents and phases. |
 | Orchestration | REST-oriented orchestration | `src/agents/orchestrator.py`, `src/clients/azure_ai_client.py` | Lightweight API-key-compatible agent workflow. |
 | Agent config | Prompt definitions | `config/prompts.yaml`, `config/multi_agent_prompts.yaml`, `src/agents/registry.py` | Defines roles, behavior, and system instructions. |
-| Data access | Fabric SQL connector | `src/data/fabric_connector.py`, `src/tools/sql_query_tool.py` | Connects to Fabric SQL endpoint with Azure identity. |
-| Data access | Fabric Data Agent | `src/tools/fabric_data_agent_tool.py` | Optional natural language data agent integration. |
+| Data access | Databricks SQL connector | `src/data/databricks_connector.py`, `src/tools/sql_query_tool.py` | Connects to Databricks SQL warehouse with Azure identity. |
+| Data access | Databricks SQL | `src/tools/databricks_sql_tool.py` | Optional natural language SQL warehouse integration. |
 | Analytics | Deterministic analysis | `src/analytics/*.py`, `src/tools/analysis_tool.py` | Pareto, contribution, and anomaly analysis. |
 | Configuration | Runtime settings | `.env.example`, `.env.simple`, `src/config/settings.py` | Environment-driven configuration. |
 | Observability | Logging and tracing | `src/agent/observability.py` | Investigation traces, metrics, and structured logging. |
@@ -120,7 +120,7 @@ The system is intentionally multi-agent because RCA is not a single task. It is 
    Tables: sales order header, sales order detail, product, territory, customer
    Measures: revenue, order count, units, average selling price, discount
 
-4. Fabric returns governed data
+4. Databricks returns governed data
    Results are summarized into structured JSON for downstream agents and tools.
 
 5. Hypothesis Generator creates hypotheses
@@ -141,7 +141,7 @@ The system is intentionally multi-agent because RCA is not a single task. It is 
 
 ## Data Architecture
 
-The recommended data foundation is a Fabric Lakehouse with three practical layers.
+The recommended data foundation is a Databricks Lakehouse with three practical layers.
 
 ```text
 Raw Files
@@ -158,7 +158,7 @@ Gold RCA Views
   Business-friendly joins and metrics for agent access
   |
   v
-Fabric SQL Analytics Endpoint or Fabric Data Agent
+Databricks SQL Analytics Endpoint or Databricks SQL
   |
   v
 RCA Agent Tools
@@ -184,8 +184,8 @@ Language models are used for planning, interpretation, and synthesis. Determinis
 
 | Tool | Purpose | Design Notes |
 | --- | --- | --- |
-| SQL query tool | Execute Fabric SQL queries and return JSON | Should be constrained with row limits and schema allowlists before production. |
-| Fabric Data Agent tool | Natural language access to Fabric Data Agent | Useful for semantic model workflows, but requires capability validation. |
+| SQL query tool | Execute Databricks SQL queries and return JSON | Should be constrained with row limits and schema allowlists before production. |
+| Databricks SQL tool | Natural language access to Databricks SQL | Useful for semantic model workflows, but requires capability validation. |
 | Pareto analyzer | Find the vital few contributors | Deterministic and explainable. |
 | Contribution analyzer | Quantify dimension-level impact | Useful for period-over-period variance. |
 | Anomaly detector | Flag unusual values | Supports z-score, IQR, or related methods. |
@@ -198,8 +198,8 @@ Configuration is environment-driven. Committed files contain placeholders only.
 | --- | --- | --- |
 | Azure AI | `AZURE_AI_ENDPOINT`, `AZURE_AI_API_KEY`, `AZURE_AI_MODEL_DEPLOYMENT` | Connect to Azure AI Foundry or AI Services. |
 | Agent IDs | `AGENT_ORCHESTRATOR_ID`, `AGENT_RCA_ANALYST_ID` | Bind local orchestration to pre-created agents. |
-| Fabric SQL | `FABRIC_SQL_ENDPOINT`, `FABRIC_DATABASE_NAME`, `FABRIC_TABLE_PREFIX` | Query Lakehouse data. |
-| Fabric identity | `FABRIC_TENANT_ID`, `FABRIC_CLIENT_ID`, `FABRIC_CLIENT_SECRET` | Authenticate service principal if managed identity is not used. |
+| Databricks SQL | `DATABRICKS_SERVER_HOSTNAME`, `DATABRICKS_HTTP_PATH`, `DATABRICKS_CATALOG`, `DATABRICKS_SCHEMA`, `DATABRICKS_TABLE_PREFIX` | Query Lakehouse data through a SQL Warehouse. |
+| Databricks identity | `DATABRICKS_TOKEN` | Authenticate Databricks SQL Warehouse requests. |
 | Observability | `OBSERVABILITY_LOG_LEVEL`, `APPLICATIONINSIGHTS_CONNECTION_STRING` | Control logs and tracing exports. |
 | RCA controls | `RCA_MAX_DIMENSIONS_TO_ANALYZE`, `RCA_PARETO_THRESHOLD` | Tune analysis behavior. |
 
@@ -231,8 +231,8 @@ The intended trace hierarchy is:
 Investigation Span
   |
   +-- Data Retrieval Phase
-  |     +-- Fabric SQL Tool Call
-  |     +-- Data Agent Tool Call
+  |     +-- Databricks SQL Tool Call
+  |     +-- SQL Warehouse Tool Call
   |
   +-- Hypothesis Generation Phase
   |
@@ -268,7 +268,7 @@ Developer Machine
   +-- .env local secrets
   +-- Azure CLI credential
   +-- Azure AI Foundry
-  +-- Fabric SQL Endpoint
+  +-- Databricks SQL Endpoint
 ```
 
 This is the fastest mode for prompt iteration and AdventureWorks validation.
@@ -286,7 +286,7 @@ RCA Agent App or API
   |
   +-- Managed Identity or secret references
   +-- Azure AI Foundry project
-  +-- Microsoft Fabric SQL Endpoint
+  +-- Azure Databricks SQL Endpoint
   +-- Application Insights
   +-- Key Vault or Container Apps secrets
 ```
@@ -303,9 +303,9 @@ Azure Functions can work for shorter, event-driven RCA workflows, but long-runni
 | --- | --- | --- | --- |
 | Multi-agent workflow | Clear specialization, easier validation, better traceability | More orchestration complexity and latency | Keep roles stable, add phase metrics, cache data summaries. |
 | Deterministic analysis tools | Repeatable calculations and explainability | Requires tool maintenance and schema contracts | Keep analytics APIs small and test with fixtures. |
-| Fabric Lakehouse first | Strong Microsoft data integration and governance | Requires Fabric permissions and SQL endpoint setup | Provide AdventureWorks setup and verification scripts. |
+| Databricks Lakehouse first | Strong Microsoft data integration and governance | Requires Databricks permissions and SQL endpoint setup | Provide AdventureWorks setup and verification scripts. |
 | Direct SQL support | Precise and auditable queries | Risk of broad or expensive queries | Add allowlists, row limits, query timeouts, and gold views. |
-| Fabric Data Agent support | Natural language access to governed data | Behavior depends on semantic model quality | Treat as optional and validate outputs. |
+| Databricks SQL support | Natural language access to governed data | Behavior depends on semantic model quality | Treat as optional and validate outputs. |
 | Environment configuration | Simple local setup | Local secret leakage risk | `.gitignore`, templates, secret scanning, production secret stores. |
 | Streamlit demo apps | Fast demo loop | Multiple variants can confuse production path | Choose one primary app before production hardening. |
 
@@ -326,7 +326,7 @@ Azure Functions can work for shorter, event-driven RCA workflows, but long-runni
 
 | Failure Mode | Example | Control |
 | --- | --- | --- |
-| Missing configuration | No Fabric endpoint or AI key | `verify_setup.py`, clear startup validation. |
+| Missing configuration | No Databricks endpoint or AI key | `verify_setup.py`, clear startup validation. |
 | Permission error | Identity cannot read Lakehouse | Workspace access checklist and least-privilege role assignment. |
 | Poor schema understanding | Agent queries wrong column | Schema registry, gold views, examples in prompts. |
 | Expensive query | Broad table scan | Query timeout, row limit, TOP insertion, allowlisted views. |
@@ -335,4 +335,4 @@ Azure Functions can work for shorter, event-driven RCA workflows, but long-runni
 
 ## Recommended Target State
 
-The recommended production target is a single hosted RCA service running in Azure Container Apps, using managed identity where possible, querying approved Fabric gold views, calling Azure AI Foundry agents, emitting Application Insights telemetry, and producing typed RCA reports that business users can review and accept or reject.
+The recommended production target is a single hosted RCA service running in Azure Container Apps, using managed identity where possible, querying approved Databricks gold views, calling Azure AI Foundry agents, emitting Application Insights telemetry, and producing typed RCA reports that business users can review and accept or reject.

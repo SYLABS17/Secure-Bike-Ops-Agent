@@ -30,9 +30,12 @@ cp .env.example .env
 **Required for RCA Agent:**
 ```env
 AZURE_AI_PROJECT_CONNECTION_STRING=your_connection_string
-FABRIC_WORKSPACE_ID=your_workspace_id
-FABRIC_DATA_AGENT_ID=your_agent_id
-FABRIC_TENANT_ID=your_tenant_id
+DATABRICKS_SERVER_HOSTNAME=your-workspace-host.azuredatabricks.net
+DATABRICKS_HTTP_PATH=/sql/1.0/warehouses/your-warehouse-id
+DATABRICKS_TOKEN=your_databricks_token
+DATABRICKS_CATALOG=main
+DATABRICKS_SCHEMA=rca_demo
+DATABRICKS_TABLE_PREFIX=adventureworks_
 ```
 
 **Optional for Deep Research:**
@@ -154,7 +157,7 @@ In the sidebar under **Settings > Analysis Options**:
 
 The RCA Agent performs multi-step root cause analysis:
 
-1. **Data Retrieval** - Queries your Fabric Data Agent for relevant data
+1. **Data Retrieval** - Queries your Databricks SQL for relevant data
 2. **Hypothesis Generation** - Creates testable hypotheses
 3. **Analysis** - Tests hypotheses against data
 4. **Reporting** - Produces ranked root causes
@@ -207,7 +210,7 @@ Modify the CSS in `app_copilot.py` to customize:
 
 **"RCA Agent not configured"**
 - Ensure `AZURE_AI_PROJECT_CONNECTION_STRING` is set
-- Verify Fabric workspace and agent IDs
+- Verify Databricks workspace and HTTP paths
 
 **"Research not available"**
 - Check if `DEEP_RESEARCH_API_KEY` or `OPENAI_API_KEY` is set

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Quick Start Script - Run RCA with Fabric Data Agent
+Quick Start Script - Run RCA with Databricks SQL
 ====================================================
 
 This script helps you get started quickly. Just provide your credentials
-and it will run an investigation using your Fabric Data Agent.
+and it will run an investigation using your Databricks SQL.
 
 Usage:
     python run_simple.py "Why did revenue drop?"
@@ -34,9 +34,9 @@ def check_and_prompt_config():
     
     required = {
         "AZURE_AI_PROJECT_CONNECTION_STRING": "Azure AI Foundry connection string",
-        "FABRIC_WORKSPACE_ID": "Fabric Workspace ID",
-        "FABRIC_DATA_AGENT_ID": "Fabric Data Agent ID",
-        "FABRIC_TENANT_ID": "Azure Tenant ID"
+        "DATABRICKS_SERVER_HOSTNAME": "Databricks Server hostname",
+        "DATABRICKS_HTTP_PATH": "Databricks SQL warehouse HTTP path",
+        "DATABRICKS_TOKEN": "Databricks access token"
     }
     
     missing = []
@@ -105,7 +105,7 @@ async def main():
     print("-"*40)
     
     # Run investigation
-    from src.agent.fabric_agent_orchestrator import run_simple_investigation
+    from src.agent.databricks_agent_orchestrator import run_simple_investigation
     
     result = await run_simple_investigation(question, verbose=True)
     

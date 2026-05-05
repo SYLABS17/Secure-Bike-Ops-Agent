@@ -161,7 +161,7 @@ class MultiAgentOrchestrator:
             FunctionToolDefinition(
                 function=FunctionDefinition(
                     name="execute_sql_query",
-                    description="Execute SQL query against Fabric SQL endpoint",
+                    description="Execute SQL query against Databricks SQL warehouse",
                     parameters={
                         "type": "object",
                         "properties": {

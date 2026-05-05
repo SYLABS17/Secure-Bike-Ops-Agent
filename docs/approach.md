@@ -60,7 +60,7 @@ Common hypothesis families:
 
 ### 3. Data Retrieval
 
-The system retrieves only data needed for the investigation. The preferred production pattern is querying approved Fabric gold views rather than raw tables.
+The system retrieves only data needed for the investigation. The preferred production pattern is querying approved Databricks gold views rather than raw tables.
 
 Data retrieval should return:
 
@@ -135,23 +135,23 @@ Tradeoff:
 
 Decision: use models to choose and explain analyses, not to invent the numeric results.
 
-## Why Microsoft Fabric Lakehouse
+## Why Azure Databricks Lakehouse
 
-Fabric Lakehouse provides a practical path for governed analytics data:
+Databricks Lakehouse provides a practical path for governed analytics data:
 
 - Delta tables for curated data.
 - SQL analytics endpoint for T-SQL access.
-- Integration with Power BI and Fabric workloads.
+- Integration with Power BI and Databricks workloads.
 - Workspace-level governance.
-- Optional Fabric Data Agent integration.
+- Optional Databricks SQL integration.
 
 Tradeoffs:
 
-- Requires Fabric capacity and workspace permissions.
+- Requires Databricks workspace capacity and workspace permissions.
 - Direct SQL access needs ODBC and identity setup.
 - Semantic quality depends on how the Lakehouse and views are modeled.
 
-Decision: use Fabric as the primary analytical data plane, with AdventureWorks as the first safe demo domain.
+Decision: use Databricks as the primary analytical data plane, with AdventureWorks as the first safe demo domain.
 
 ## Why AdventureWorks First
 
@@ -172,16 +172,16 @@ Tradeoff:
 
 Decision: use AdventureWorks for demonstration and regression testing, then onboard one real business domain after the workflow is trusted.
 
-## Why Direct SQL And Fabric Data Agent Both Exist
+## Why Direct SQL And Databricks SQL Both Exist
 
-The repository supports both direct SQL and Fabric Data Agent-style access because they serve different needs.
+The repository supports both direct SQL and Databricks SQL-style access because they serve different needs.
 
 | Access Pattern | Strength | Risk | Best Use |
 | --- | --- | --- | --- |
 | Direct SQL endpoint | Precise, auditable, testable | Requires query control and SQL safety | Production analytics over approved views. |
-| Fabric Data Agent | Natural language semantic access | Depends on semantic model quality | User-friendly exploration and governed semantic domains. |
+| Databricks SQL | Natural language semantic access | Depends on semantic model quality | User-friendly exploration and governed semantic domains. |
 
-Decision: keep both. Use direct SQL for critical quantified analysis and Fabric Data Agent where semantic governance is strong.
+Decision: keep both. Use direct SQL for critical quantified analysis and Databricks SQL where semantic governance is strong.
 
 ## Query Safety Approach
 
@@ -230,7 +230,7 @@ Controls:
 - `.env` ignored by git.
 - Placeholder-only templates.
 - Secret rotation if a key was ever exposed locally.
-- Read-only Fabric identity.
+- Read-only Databricks identity.
 - Managed identity where possible.
 - Sanitized logging.
 - Human review before acting on RCA recommendations.
@@ -261,7 +261,7 @@ Why this matters:
 
 ### Demo Phase
 
-Use local Streamlit with AdventureWorks in Fabric.
+Use local Streamlit with AdventureWorks in Databricks.
 
 Goal:
 

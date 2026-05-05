@@ -188,11 +188,11 @@ def main():
         
         st.divider()
         
-        # Fabric integration
-        if settings.fabric.workspace_id and settings.fabric.agent_id:
-            st.subheader("🔗 Fabric Integration")
-            st.success("✅ Fabric Data Agent configured")
-            st.caption(f"Agent: {settings.fabric.agent_id[:8]}...")
+        # Databricks integration
+        if settings.databricks.workspace_id and settings.databricks.agent_id:
+            st.subheader("🔗 Databricks Integration")
+            st.success("✅ Databricks SQL configured")
+            st.caption(f"Agent: {settings.databricks.agent_id[:8]}...")
     
     # Main content
     st.header("🔬 New Investigation")

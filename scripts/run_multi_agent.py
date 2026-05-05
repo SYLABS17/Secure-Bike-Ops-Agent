@@ -23,7 +23,7 @@ load_dotenv()
 from src.agent.orchestrator import MultiAgentOrchestrator
 from src.tools.sql_query_tool import execute_sql_query, get_table_schema, list_available_tables
 from src.tools.analysis_tool import analyze_pareto, analyze_contribution, detect_anomalies
-from src.tools.fabric_data_agent_tool import query_fabric_data_agent
+from src.tools.databricks_sql_tool import query_databricks_sql
 
 
 # Configure logging
@@ -47,8 +47,8 @@ def setup_tool_handlers():
         "analyze_contribution": analyze_contribution,
         "detect_anomalies": detect_anomalies,
         
-        # Fabric Data Agent (if configured)
-        "query_fabric_data_agent": query_fabric_data_agent,
+        # Databricks SQL (if configured)
+        "query_databricks_sql": query_databricks_sql,
     }
 
 

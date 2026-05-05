@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-The RCA Agent gives business and operations teams a repeatable way to answer why a metric moved, using Azure AI Foundry agents and governed data in a Microsoft Fabric Lakehouse. The first concrete implementation uses AdventureWorks sales, product, customer, geography, and date data loaded into a Fabric Lakehouse. This creates a safe demonstration environment that mirrors real enterprise analytics workflows without exposing production data.
+The RCA Agent gives business and operations teams a repeatable way to answer why a metric moved, using Azure AI Foundry agents and governed data in a Azure Databricks Lakehouse. The first concrete implementation uses AdventureWorks sales, product, customer, geography, and date data loaded into a Databricks Lakehouse. This creates a safe demonstration environment that mirrors real enterprise analytics workflows without exposing production data.
 
 The business case is to reduce the time required to investigate revenue, margin, order volume, customer churn, and product performance anomalies. Instead of analysts spending hours or days manually slicing dimensions, the agent generates hypotheses, queries the Lakehouse, quantifies drivers, ranks likely root causes, and drafts an executive-ready report.
 
@@ -20,12 +20,12 @@ Traditional analysis is slow because the work is fragmented across dashboards, S
 
 ## Proposed Solution
 
-Deploy the RCA Agent as an AI-assisted investigation layer over a Fabric Lakehouse. The agent uses:
+Deploy the RCA Agent as an AI-assisted investigation layer over a Databricks Lakehouse. The agent uses:
 
-- Microsoft Fabric Lakehouse for curated Delta tables and SQL analytics access.
+- Azure Databricks Lakehouse for curated Delta tables and SQL analytics access.
 - AdventureWorks as the first validated dataset for sales RCA scenarios.
 - Azure AI Foundry for the multi-agent reasoning workflow.
-- Fabric SQL endpoint or Fabric Data Agent for governed data retrieval.
+- Databricks SQL warehouse or Databricks SQL for governed data retrieval.
 - Python analytics tools for contribution, Pareto, anomaly, and trend analysis.
 - Optional Application Insights for tracing, latency, and token monitoring.
 
@@ -55,11 +55,11 @@ Expected agent workflow:
 - Data and analytics teams standardizing RCA methodology.
 - Executives needing concise, evidence-backed summaries.
 
-## Data Foundation: Adding AdventureWorks To A Fabric Lakehouse
+## Data Foundation: Adding AdventureWorks To A Databricks Lakehouse
 
 ### Lakehouse Goal
 
-Create a Fabric Lakehouse named `RCAAdventureWorksLH` and load AdventureWorks data as Delta tables that can be queried through the Lakehouse SQL analytics endpoint. The dataset should support revenue, order, product, customer, territory, and date analyses.
+Create a Databricks Lakehouse named `RCAAdventureWorksLH` and load AdventureWorks data as Delta tables that can be queried through the Lakehouse SQL analytics endpoint. The dataset should support revenue, order, product, customer, territory, and date analyses.
 
 ### Recommended Tables
 
@@ -78,7 +78,7 @@ Load the following core tables first:
 
 ### Lakehouse Setup Steps
 
-1. Open Microsoft Fabric and create or select a workspace with Fabric capacity.
+1. Open Azure Databricks and create or select a workspace with Databricks workspace capacity.
 2. Create a Lakehouse named `RCAAdventureWorksLH`.
 3. Upload AdventureWorks source files into the Lakehouse `Files/adventureworks/raw` folder. CSV or Parquet are both acceptable for the demo.
 4. Create a notebook attached to the Lakehouse.
@@ -87,7 +87,7 @@ Load the following core tables first:
 7. Capture the SQL endpoint host and Lakehouse database name for `.env`.
 8. Grant the RCA Agent identity read access to the workspace and Lakehouse.
 
-### Example Fabric Notebook Pattern
+### Example Databricks Notebook Pattern
 
 ```python
 from pyspark.sql import functions as F
@@ -182,15 +182,15 @@ LEFT JOIN adventureworks_product_category pc
 Use placeholders in committed files and real values only in local secret stores or deployment settings.
 
 ```env
-FABRIC_SQL_ENDPOINT=<workspace-or-sql-endpoint>.datawarehouse.fabric.microsoft.com
-FABRIC_DATABASE_NAME=RCAAdventureWorksLH
-FABRIC_TABLE_PREFIX=adventureworks_
-FABRIC_TENANT_ID=<tenant-id>
-FABRIC_CLIENT_ID=<service-principal-client-id>
-FABRIC_CLIENT_SECRET=<service-principal-secret>
+DATABRICKS_SERVER_HOSTNAME=<your-workspace-host>.azuredatabricks.net
+DATABRICKS_HTTP_PATH=/sql/1.0/warehouses/<warehouse-id>
+DATABRICKS_TOKEN=<your-databricks-token>
+DATABRICKS_CATALOG=main
+DATABRICKS_SCHEMA=rca_demo
+DATABRICKS_TABLE_PREFIX=adventureworks_
 ```
 
-For production, store `FABRIC_CLIENT_SECRET` and AI keys in Azure Key Vault or Azure Container Apps secret references. Prefer managed identity where supported.
+For production, store `DATABRICKS_TOKEN` and AI keys in Azure Key Vault or Azure Container Apps secret references.
 
 ## RCA Measures And Dimensions
 
@@ -248,7 +248,7 @@ The larger value comes from faster decisions. A sales, pricing, or supply issue 
 | Phase | Duration | Outcome |
 | --- | --- | --- |
 | 1. Secure repository | 1 day | Secrets scrubbed, placeholders committed, GitHub repo created |
-| 2. Lakehouse demo build | 1-2 days | AdventureWorks loaded into Fabric Delta tables |
+| 2. Lakehouse demo build | 1-2 days | AdventureWorks loaded into Databricks Delta tables |
 | 3. RCA semantic layer | 1 day | Gold view and schema registry aligned to agent questions |
 | 4. Agent configuration | 1-2 days | Azure AI Foundry agents connected to Lakehouse access pattern |
 | 5. Demo validation | 1 day | Known RCA scenarios tested against AdventureWorks |
@@ -259,7 +259,7 @@ The larger value comes from faster decisions. A sales, pricing, or supply issue 
 - Never commit `.env` files containing live secrets.
 - Use `.env.example` for placeholders only.
 - Rotate any key that was previously stored in local files.
-- Use least-privilege read access for the Fabric identity.
+- Use least-privilege read access for the Databricks identity.
 - Store production secrets in Key Vault, managed identity, or deployment secret references.
 - Log queries and agent runs without logging full secret values.
 - Mask tenant, subscription, workspace, and endpoint values in shared demos unless disclosure is approved.
@@ -271,9 +271,9 @@ The larger value comes from faster decisions. A sales, pricing, or supply issue 
 - Number of manual analyst steps removed.
 - Business-user satisfaction with report clarity.
 - Reduction in recurring unresolved variance questions.
-- Query success rate against Fabric SQL endpoint.
+- Query success rate against Databricks SQL warehouse.
 - Agent run cost per investigation.
 
 ## Go-Live Recommendation
 
-Start with AdventureWorks in Fabric to prove the workflow, then onboard one controlled internal dataset such as sales pipeline, support incidents, order fulfillment, or finance variance. Keep the production pilot narrow: one business owner, one metric family, one Lakehouse domain, and a small set of approved dimensions. Expand after the RCA reports are trusted, repeatable, and measurable.
+Start with AdventureWorks in Databricks to prove the workflow, then onboard one controlled internal dataset such as sales pipeline, support incidents, order fulfillment, or finance variance. Keep the production pilot narrow: one business owner, one metric family, one Lakehouse domain, and a small set of approved dimensions. Expand after the RCA reports are trusted, repeatable, and measurable.

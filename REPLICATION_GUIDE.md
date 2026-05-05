@@ -9,7 +9,7 @@ Complete guide to replicate the Root Cause Analysis (RCA) Multi-Agent System.
 3. [Azure AI Foundry Setup](#azure-ai-foundry-setup)
 4. [Local Project Setup](#local-project-setup)
 5. [Agent Creation](#agent-creation)
-6. [Fabric Data Agent Integration](#fabric-data-agent-integration)
+6. [Databricks SQL Integration](#databricks-data-agent-integration)
 7. [Running the Application](#running-the-application)
 8. [Troubleshooting](#troubleshooting)
 
@@ -22,7 +22,7 @@ This RCA Agent is a multi-agent system that performs Root Cause Analysis on busi
 | Agent | Role |
 |-------|------|
 | **Orchestrator** | Coordinates the investigation flow |
-| **DataRetrivalAgent** | Retrieves business data (integrates with Fabric) |
+| **DataRetrivalAgent** | Retrieves business data (integrates with Databricks) |
 | **HypothesisGeneratorAgent** | Generates testable hypotheses |
 | **RCAAnalysisAgent** | Performs statistical analysis |
 | **ValidationAgent** | Validates findings |
@@ -59,7 +59,7 @@ This RCA Agent is a multi-agent system that performs Root Cause Analysis on busi
 │  └─────────┘ └────┬────┘ └─────────┘ └─────────┘          │
 │                   │                                        │
 │              ┌────▼────┐                                   │
-│              │ Fabric  │                                   │
+│              │ Databricks  │                                   │
 │              │Data Tool│                                   │
 │              └─────────┘                                   │
 └─────────────────────────────────────────────────────────────┘
@@ -72,13 +72,13 @@ This RCA Agent is a multi-agent system that performs Root Cause Analysis on busi
 ### Required Accounts
 
 - [ ] **Azure Subscription** with contributor access
-- [ ] **Microsoft Fabric** workspace (optional, for data integration)
+- [ ] **Azure Databricks** workspace (optional, for data integration)
 - [ ] **Python 3.10+** installed locally
 
 ### Required Permissions
 
 - Azure AI Foundry: `Cognitive Services OpenAI Contributor`
-- Fabric (if using): Workspace admin or contributor
+- Databricks (if using): Workspace admin or contributor
 
 ---
 
@@ -177,10 +177,10 @@ AZURE_AI_ENDPOINT=https://your-resource.services.ai.azure.com/api/projects/your-
 AZURE_AI_API_KEY=your-api-key-here
 AZURE_AI_MODEL_DEPLOYMENT=gpt-4-chat
 
-# Microsoft Fabric (Optional)
-FABRIC_WORKSPACE_ID=
-FABRIC_DATA_AGENT_ID=
-FABRIC_DATA_AGENT_URL=
+# Azure Databricks (Optional)
+DATABRICKS_SERVER_HOSTNAME=
+DATABRICKS_HTTP_PATH=
+DATABRICKS_HTTP_PATH=
 
 # Application Settings
 DEBUG=false
@@ -303,21 +303,21 @@ for agent in AGENTS:
 
 ---
 
-## Fabric Data Agent Integration
+## Databricks SQL Integration
 
-If you want to connect to Microsoft Fabric for real business data:
+If you want to connect to Azure Databricks for real business data:
 
-### Step 1: Create Fabric Data Agent
+### Step 1: Create Databricks SQL
 
-1. Go to [Microsoft Fabric](https://app.fabric.microsoft.com)
+1. Go to [Azure Databricks](https://app.databricks.microsoft.com)
 2. Open your workspace
-3. Create a new **AI Skill** (Data Agent)
+3. Create a new **AI Skill** (SQL Warehouse)
 4. Configure it to access your datasets
 
-### Step 2: Get Fabric Credentials
+### Step 2: Get Databricks Credentials
 
 From your AI Skill:
-- **Workspace ID**: From the URL or settings
+- **Server hostname**: From the URL or settings
 - **Agent ID** (Skill ID): From the skill properties
 - **URL**: Full endpoint URL
 
@@ -325,17 +325,17 @@ From your AI Skill:
 
 1. In AI Foundry, go to your **DataRetrivalAgent**
 2. Click **Tools** > **+ Add tool**
-3. Select **Microsoft Fabric**
-4. Enter your Fabric workspace and skill IDs
+3. Select **Azure Databricks**
+4. Enter your Databricks workspace and skill IDs
 5. Click **Save**
 
 ### Step 4: Update Environment
 
 Add to `.env`:
 ```env
-FABRIC_WORKSPACE_ID=your-workspace-id
-FABRIC_DATA_AGENT_ID=your-skill-id
-FABRIC_DATA_AGENT_URL=https://api.fabric.microsoft.com/v1/workspaces/xxx/aiskills/xxx/query
+DATABRICKS_SERVER_HOSTNAME=your-workspace-id
+DATABRICKS_HTTP_PATH=your-skill-id
+DATABRICKS_HTTP_PATH=https://api.databricks.microsoft.com/v1/workspaces/xxx/aiskills/xxx/query
 ```
 
 ---
@@ -394,14 +394,14 @@ The app opens at http://localhost:8501
 2. Copy the exact deployment name
 3. Update `AZURE_AI_MODEL_DEPLOYMENT` in `.env`
 
-### Fabric 404 Error
+### Databricks 404 Error
 
-**Cause**: Fabric tool not properly attached
+**Cause**: Databricks tool not properly attached
 
 **Fix**:
-1. Attach Fabric as a **tool** in AI Foundry (not direct API)
-2. Go to DataRetrivalAgent > Tools > Add Microsoft Fabric
-3. Enter correct workspace ID and skill ID
+1. Attach Databricks as a **tool** in AI Foundry (not direct API)
+2. Go to DataRetrivalAgent > Tools > Add Azure Databricks
+3. Enter correct server hostname and skill ID
 
 ### Slow Response Times
 

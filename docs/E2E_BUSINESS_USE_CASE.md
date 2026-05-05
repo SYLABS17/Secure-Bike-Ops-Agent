@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-This end-to-end use case packages the RCA Agent as a complete business solution for investigating revenue decline using AdventureWorks data in a Microsoft Fabric Lakehouse. The scenario starts with an executive question, moves through governed data ingestion and AI-assisted root cause analysis, and ends with an actionable business report, pilot plan, and production operating model.
+This end-to-end use case packages the RCA Agent as a complete business solution for investigating revenue decline using AdventureWorks data in a Azure Databricks Lakehouse. The scenario starts with an executive question, moves through governed data ingestion and AI-assisted root cause analysis, and ends with an actionable business report, pilot plan, and production operating model.
 
 The target business outcome is to reduce recurring revenue variance investigation time from days to under one hour while increasing consistency, transparency, and auditability of RCA findings.
 
@@ -42,7 +42,7 @@ The RCA Agent changes that workflow by coordinating specialist agents and determ
 
 ## Future State
 
-A business user asks the RCA Agent a natural-language question. The agent identifies the metric and period, retrieves governed Fabric data, generates hypotheses, runs deterministic analysis, validates findings, and produces an executive-ready report with evidence and recommendations.
+A business user asks the RCA Agent a natural-language question. The agent identifies the metric and period, retrieves governed Databricks data, generates hypotheses, runs deterministic analysis, validates findings, and produces an executive-ready report with evidence and recommendations.
 
 ## In-Scope Capabilities
 
@@ -65,12 +65,12 @@ A business user asks the RCA Agent a natural-language question. The agent identi
 ## End-To-End Workflow
 
 ```text
-1. Data owner loads AdventureWorks into Fabric Lakehouse.
+1. Data owner loads AdventureWorks into Databricks Lakehouse.
 2. Data engineer creates curated Delta tables and an RCA gold view.
 3. Platform owner configures Azure AI Foundry agents and environment settings.
 4. Business user asks: "Why did revenue decline quarter over quarter?"
 5. Orchestrator identifies metric, periods, dimensions, and workflow.
-6. Data Retrieval agent queries Fabric SQL endpoint or Fabric Data Agent.
+6. Data Retrieval agent queries Databricks SQL warehouse or Databricks SQL.
 7. Hypothesis Generator proposes likely root-cause families.
 8. RCA Analyst runs contribution, Pareto, and anomaly analysis.
 9. Validator checks data quality, sample size, and unsupported claims.
@@ -130,7 +130,7 @@ If the RCA Agent reduces six recurring monthly investigations from 12 hours to 3
 1. Executive opens the Streamlit app.
 2. Executive selects the "Revenue decline investigation" scenario.
 3. Executive enters or confirms the business question.
-4. App validates configuration and Fabric connectivity.
+4. App validates configuration and Databricks connectivity.
 5. RCA Agent retrieves revenue by period and dimension.
 6. RCA Agent returns top drivers and supporting metrics.
 7. Executive reviews recommended actions.
@@ -169,7 +169,7 @@ Human review is required before:
 
 - No live secrets in source control.
 - Approved Lakehouse views and schema registry.
-- Read-only Fabric access for runtime identity.
+- Read-only Databricks access for runtime identity.
 - Query row limits, timeouts, and blocked write operations.
 - Application Insights or equivalent telemetry.
 - Tested analytics calculations with known fixtures.
@@ -192,4 +192,4 @@ Human review is required before:
 
 ## Recommended Next Step
 
-Run the demo with AdventureWorks in Fabric, capture stakeholder feedback, then convert one real recurring business review question into a controlled production pilot.
+Run the demo with AdventureWorks in Databricks, capture stakeholder feedback, then convert one real recurring business review question into a controlled production pilot.

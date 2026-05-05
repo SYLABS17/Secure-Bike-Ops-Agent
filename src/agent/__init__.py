@@ -23,8 +23,8 @@ from .multi_agent_framework import (
     InsightSynthesizerAgent
 )
 from .orchestrator import MultiAgentOrchestrator, run_investigation
-from .fabric_agent_orchestrator import (
-    FabricAgentOrchestrator,
+from .databricks_agent_orchestrator import (
+    DatabricksAgentOrchestrator,
     run_simple_investigation,
     Phase
 )
@@ -69,8 +69,8 @@ __all__ = [
     "MultiAgentOrchestrator",
     "run_investigation",
     
-    # Simplified Fabric Data Agent orchestration
-    "FabricAgentOrchestrator",
+    # Simplified Databricks SQL orchestration
+    "DatabricksAgentOrchestrator",
     "run_simple_investigation",
     "Phase",
     

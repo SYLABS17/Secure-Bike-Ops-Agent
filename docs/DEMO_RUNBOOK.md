@@ -6,7 +6,7 @@ This runbook gives a facilitator a complete script for demonstrating the RCA Age
 
 ## Demo Objective
 
-Show how a business user can move from a vague revenue decline question to a quantified RCA report using Azure AI Foundry agents, Microsoft Fabric Lakehouse data, and deterministic analytics tools.
+Show how a business user can move from a vague revenue decline question to a quantified RCA report using Azure AI Foundry agents, Azure Databricks Lakehouse data, and deterministic analytics tools.
 
 ## Audience
 
@@ -32,9 +32,9 @@ Show how a business user can move from a vague revenue decline question to a qua
 - Model deployment available.
 - Required agents created or discoverable.
 
-### Fabric
+### Databricks
 
-- Fabric workspace available.
+- Databricks workspace available.
 - Lakehouse `RCAAdventureWorksLH` created.
 - AdventureWorks tables loaded.
 - Gold view `adventureworks_sales_rca` created.
@@ -66,7 +66,7 @@ python scripts/run_multi_agent.py "Why did AdventureWorks revenue decline quarte
 
 ## Opening Talk Track
 
-"This demo shows an end-to-end RCA workflow. Instead of asking analysts to manually slice data across dozens of dimensions, the RCA Agent coordinates specialized AI agents and deterministic tools. The system retrieves governed Fabric data, generates hypotheses, quantifies drivers, validates findings, and produces an executive-ready report."
+"This demo shows an end-to-end RCA workflow. Instead of asking analysts to manually slice data across dozens of dimensions, the RCA Agent coordinates specialized AI agents and deterministic tools. The system retrieves governed Databricks data, generates hypotheses, quantifies drivers, validates findings, and produces an executive-ready report."
 
 ## Scenario
 
@@ -95,14 +95,14 @@ Open [architecture.md](architecture.md) or summarize the layers:
 - Orchestration layer.
 - Agent layer.
 - Tool layer.
-- Fabric data layer.
+- Databricks data layer.
 - Observability and governance.
 
 Key point:
 
 - Models reason and explain.
 - Tools calculate.
-- Fabric governs data.
+- Databricks governs data.
 
 ### Step 3: Show The Data Foundation
 
@@ -132,7 +132,7 @@ Why did AdventureWorks revenue decline quarter over quarter?
 As results are generated, narrate:
 
 1. Orchestrator identifies the investigation plan.
-2. Data Retrieval queries Fabric.
+2. Data Retrieval queries Databricks.
 3. Hypothesis Generator proposes possible causes.
 4. RCA Analyst tests those causes quantitatively.
 5. Validator checks evidence and caveats.
@@ -192,7 +192,7 @@ The demo succeeds if stakeholders agree that:
 
 ## Fallback Plan
 
-If live Azure AI or Fabric access is unavailable:
+If live Azure AI or Databricks access is unavailable:
 
 1. Show the architecture document.
 2. Show the business case.

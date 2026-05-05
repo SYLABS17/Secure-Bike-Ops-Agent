@@ -196,7 +196,7 @@ PHASE_ICONS = {
 }
 
 def get_configured_agents() -> Dict[str, str]:
-    """Get configured agent IDs from environment."""
+    """Get configured HTTP paths from environment."""
     return {
         "orchestrator": os.getenv("AGENT_ORCHESTRATOR_ID", ""),
         "data_retrieval": os.getenv("AGENT_DATA_RETRIEVAL_ID", ""),
@@ -502,7 +502,7 @@ def main():
         This is a **Multi-Agent Root Cause Analysis System** built with:
         
         - 🤖 **Azure AI Foundry** - Agent orchestration and LLM inference
-        - 📊 **Microsoft Fabric** - Data storage and semantic models
+        - 📊 **Azure Databricks** - Data storage and semantic models
         - 🐍 **Python** - Backend orchestration
         - 🎨 **Streamlit** - Web interface
         
@@ -513,7 +513,7 @@ def main():
         | Agent | Role |
         |-------|------|
         | 🎯 Orchestrator | Coordinates all agents and synthesizes results |
-        | 📊 Data Retrieval | Queries Fabric for business data |
+        | 📊 Data Retrieval | Queries Databricks for business data |
         | 💡 Hypothesis Generator | Creates testable hypotheses |
         | 📈 RCA Analyst | Performs statistical analysis |
         | ✅ Validator | Validates findings quality |

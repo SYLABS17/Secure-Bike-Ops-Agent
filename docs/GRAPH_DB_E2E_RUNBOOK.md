@@ -89,7 +89,7 @@ Run query `4. Evidence by driver`.
 Talk track:
 
 - Evidence is attached to the driver it supports.
-- Evidence can come from Fabric, SQL, files, analyst notes, or approved agent outputs.
+- Evidence can come from Databricks, SQL, files, analyst notes, or approved agent outputs.
 - Production deployments should retain source query lineage.
 
 ### 6. Show Recommendations And Owners
@@ -127,7 +127,7 @@ By the end of the demo, stakeholders should understand:
 | Question | Suggested Answer |
 | --- | --- |
 | Is this production data? | No. It is synthetic demo data designed to show the RCA graph model safely. |
-| Does Neo4j replace Fabric? | No. Fabric remains the right place for large-scale aggregation. Neo4j stores relationships, evidence, traceability, and RCA memory. |
+| Does Neo4j replace Databricks? | No. Databricks remains the right place for large-scale aggregation. Neo4j stores relationships, evidence, traceability, and RCA memory. |
 | Can the agent write to this graph? | Yes, with a controlled write API and allowlisted Cypher patterns. |
 | Can we use real business data? | Yes, after security, schema mapping, and governance review. |
 | Why not keep this in a report? | Reports are static. A graph lets teams query evidence, owners, similar incidents, and action history. |

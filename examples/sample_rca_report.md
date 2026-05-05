@@ -4,7 +4,7 @@
 
 AdventureWorks revenue declined quarter over quarter primarily because a small set of territories and product categories underperformed relative to the previous quarter. The likely business drivers are lower order volume in selected territories, weaker product-category mix, and concentrated customer-level declines. The recommended response is to prioritize sales recovery actions in the highest-impact territories, review category-specific demand signals, and validate whether discounting or fulfillment constraints contributed to the decline.
 
-This sample report is illustrative. Replace the placeholder numbers with live output from Fabric queries during a real run.
+This sample report is illustrative. Replace the placeholder numbers with live output from Databricks queries during a real run.
 
 ## Investigation Question
 
@@ -16,7 +16,7 @@ Why did AdventureWorks revenue decline in the current quarter compared with the 
 | --- | --- |
 | `adventureworks_sales_rca` | Gold view for sales order, product, customer, and territory analysis |
 | `adventureworks_date` | Calendar alignment for baseline and comparison periods |
-| Fabric SQL analytics endpoint | Governed query execution |
+| Databricks SQL analytics endpoint | Governed query execution |
 
 ## Scope
 
@@ -66,7 +66,7 @@ ORDER BY comparison_revenue - baseline_revenue ASC;
 
 ## Caveats
 
-- This sample report uses placeholder values until connected to a live Fabric Lakehouse.
+- This sample report uses placeholder values until connected to a live Databricks Lakehouse.
 - Revenue decline does not prove causality by itself.
 - Customer and territory changes may reflect seasonality or delayed orders.
 - Discount and average selling price analysis should be validated at the correct order-line grain.

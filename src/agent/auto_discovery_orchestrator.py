@@ -4,7 +4,7 @@ Auto-Discovery Orchestrator
 
 This orchestrator automatically discovers:
 1. All agents in your Azure AI Foundry project
-2. Fabric Data Agent connection from project resources
+2. Databricks SQL connection from project resources
 
 You only need to provide: AZURE_AI_PROJECT_CONNECTION_STRING
 
@@ -62,10 +62,11 @@ class DiscoveredConfig:
     # Discovered Agents (role -> agent_id)
     agents: Dict[str, str] = field(default_factory=dict)
     
-    # Fabric Data Agent
-    fabric_workspace_id: str = ""
-    fabric_data_agent_id: str = ""
-    fabric_tenant_id: str = ""
+    # Databricks SQL
+    databricks_server_hostname: str = ""
+    databricks_http_path: str = ""
+    databricks_catalog: str = "main"
+    databricks_schema: str = "rca_demo"
     
     # Model
     model_deployment: str = "gpt-4o"
@@ -98,7 +99,7 @@ class ConfigDiscovery:
     Auto-discovers all configuration from Azure AI Foundry project.
     
     Only requires: AZURE_AI_ENDPOINT + AZURE_AI_PROJECT_NAME (or connection string)
-    Discovers: Agents, Fabric connection, Model deployments
+    Discovers: Agents, Databricks connection, Model deployments
     """
     
     # Agent name patterns to role mapping
@@ -498,52 +499,44 @@ Structure findings with executive summary, ranked root causes, evidence, and act
             logger.warning(f"Could not discover agents: {e}")
             return {}
     
-    def discover_fabric_connection(self) -> Dict[str, str]:
+    def discover_databricks_connection(self) -> Dict[str, str]:
         """
-        Discover Fabric Data Agent connection from project.
-        Tries multiple methods to find the Fabric configuration.
+        Discover Databricks SQL connection from project.
+        Tries multiple methods to find the Databricks configuration.
         """
-        logger.info("Discovering Fabric Data Agent connection...")
+        logger.info("Discovering Databricks SQL connection...")
         
-        fabric_config = {}
+        databricks_config = {}
         
         # Method 1: Check environment variables (user may have set them)
-        if os.getenv("FABRIC_WORKSPACE_ID") and os.getenv("FABRIC_DATA_AGENT_ID"):
-            fabric_config = {
-                "workspace_id": os.getenv("FABRIC_WORKSPACE_ID"),
-                "data_agent_id": os.getenv("FABRIC_DATA_AGENT_ID"),
-                "tenant_id": os.getenv("FABRIC_TENANT_ID", "")
+        if os.getenv("DATABRICKS_SERVER_HOSTNAME") and os.getenv("DATABRICKS_HTTP_PATH"):
+            databricks_config = {
+                "server_hostname": os.getenv("DATABRICKS_SERVER_HOSTNAME"),
+                "http_path": os.getenv("DATABRICKS_HTTP_PATH"),
+                "catalog": os.getenv("DATABRICKS_CATALOG", "main"),
+                "schema": os.getenv("DATABRICKS_SCHEMA", "rca_demo"),
             }
-            logger.info("Found Fabric config in environment variables")
+            logger.info("Found Databricks config in environment variables")
         
         # Method 2: Try to get from AI Foundry project connections
-        if not fabric_config:
+        if not databricks_config:
             try:
-                fabric_config = self._discover_from_project_connections()
+                databricks_config = self._discover_from_project_connections()
             except Exception as e:
                 logger.debug(f"Could not discover from project connections: {e}")
         
-        # Method 3: Try to get tenant from Azure credential
-        if not fabric_config.get("tenant_id"):
-            try:
-                # Get tenant from token
-                token = self.credential.get_token("https://management.azure.com/.default")
-                # Tenant ID is often in the subscription context
-                fabric_config["tenant_id"] = self._get_tenant_id()
-            except:
-                pass
+        if databricks_config:
+            self.config.databricks_server_hostname = databricks_config.get("server_hostname", "")
+            self.config.databricks_http_path = databricks_config.get("http_path", "")
+            self.config.databricks_catalog = databricks_config.get("catalog", "main")
+            self.config.databricks_schema = databricks_config.get("schema", "rca_demo")
         
-        if fabric_config:
-            self.config.fabric_workspace_id = fabric_config.get("workspace_id", "")
-            self.config.fabric_data_agent_id = fabric_config.get("data_agent_id", "")
-            self.config.fabric_tenant_id = fabric_config.get("tenant_id", "")
-        
-        return fabric_config
+        return databricks_config
     
     def _discover_from_project_connections(self) -> Dict[str, str]:
-        """Try to discover Fabric connection from AI Foundry project."""
+        """Try to discover Databricks connection from AI Foundry project."""
         # This would require Azure Resource Manager API to list connected resources
-        # For now, return empty - user needs to provide Fabric config
+        # For now, return empty - user needs to provide Databricks config
         return {}
     
     def _get_tenant_id(self) -> str:
@@ -585,7 +578,7 @@ Structure findings with executive summary, ranked root causes, evidence, and act
         logger.info("Starting auto-discovery...")
         
         self.discover_agents()
-        self.discover_fabric_connection()
+        self.discover_databricks_connection()
         self.discover_model_deployment()
         
         # Check for missing agents
@@ -627,12 +620,12 @@ Structure findings with executive summary, ranked root causes, evidence, and act
             for name, agent_id in extra_agents.items():
                 print(f"   • {name}: {agent_id[:20]}...")
         
-        print(f"\n📊 Fabric Data Agent:")
-        if self.config.fabric_workspace_id:
-            print(f"   Workspace: {self.config.fabric_workspace_id}")
-            print(f"   Data Agent: {self.config.fabric_data_agent_id}")
+        print(f"\n📊 Databricks SQL:")
+        if self.config.databricks_server_hostname:
+            print(f"   Host: {self.config.databricks_server_hostname}")
+            print(f"   HTTP Path: {self.config.databricks_http_path}")
         else:
-            print("   ⚠️ Not configured - set FABRIC_WORKSPACE_ID and FABRIC_DATA_AGENT_ID")
+            print("   ⚠️ Not configured - set DATABRICKS_SERVER_HOSTNAME and DATABRICKS_HTTP_PATH")
         
         print(f"\n🧠 Model: {self.config.model_deployment}")
         
@@ -647,81 +640,36 @@ Structure findings with executive summary, ranked root causes, evidence, and act
         print("="*60 + "\n")
 
 
-class FabricDataAgentClient:
-    """Client for Microsoft Fabric Data Agent (AI Skills)."""
+class DatabricksSQLClient:
+    """Client for Azure Databricks SQL Warehouse (AI Skills)."""
     
-    FABRIC_API_BASE = "https://api.fabric.microsoft.com/v1"
-    FABRIC_SCOPE = "https://api.fabric.microsoft.com/.default"
+    DATABRICKS_API_BASE = "https://api.databricks.microsoft.com/v1"
+    DATABRICKS_SCOPE = "https://api.databricks.microsoft.com/.default"
     
-    def __init__(self, workspace_id: str, agent_id: str):
-        self.workspace_id = workspace_id
-        self.agent_id = agent_id
-        self._credential = DefaultAzureCredential()
-        self._session_id = None
+    def __init__(self, server_hostname: str = "", http_path: str = ""):
+        self.server_hostname = server_hostname
+        self.http_path = http_path
     
     def _get_token(self) -> str:
-        token = self._credential.get_token(self.FABRIC_SCOPE)
+        token = self._credential.get_token(self.DATABRICKS_SCOPE)
         return token.token
     
     def query(self, question: str, context: str = None) -> Dict[str, Any]:
-        """Query the Fabric Data Agent using the AI Skills OpenAI-compatible endpoint."""
-        if not self.workspace_id or not self.agent_id:
+        """Query the Databricks SQL using the AI Skills OpenAI-compatible endpoint."""
+        if not self.server_hostname or not self.http_path:
             return {
                 "success": False,
-                "error": "Fabric Data Agent not configured"
+                "error": "Databricks SQL not configured"
             }
-        
-        # Use the AI Skills OpenAI-compatible endpoint
-        url = f"{self.FABRIC_API_BASE}/workspaces/{self.workspace_id}/aiskills/{self.agent_id}/aiassistant/openai"
-        
-        # OpenAI-compatible chat completions format
-        messages = []
-        if context:
-            messages.append({"role": "system", "content": context})
-        messages.append({"role": "user", "content": question})
-        
-        payload = {
-            "messages": messages,
-            "max_tokens": 4096
-        }
-        
-        headers = {
-            "Authorization": f"Bearer {self._get_token()}",
-            "Content-Type": "application/json"
-        }
-        
+
         try:
-            logger.info(f"Querying Fabric Data Agent: {url}")
-            response = requests.post(url, headers=headers, json=payload, timeout=120)
-            
-            if response.status_code == 200:
-                result = response.json()
-                # OpenAI-compatible response format
-                choices = result.get("choices", [])
-                if choices:
-                    message = choices[0].get("message", {})
-                    content = message.get("content", "")
-                    return {
-                        "success": True,
-                        "response": content,
-                        "data": result.get("data"),
-                        "sql": result.get("sqlQuery"),
-                        "raw": result
-                    }
-                return {
-                    "success": True,
-                    "response": str(result),
-                    "raw": result
-                }
-            else:
-                logger.error(f"Fabric API error: {response.status_code} - {response.text[:500]}")
-                return {
-                    "success": False,
-                    "error": f"HTTP {response.status_code}: {response.text[:200]}"
-                }
-        except Exception as e:
-            logger.error(f"Fabric query exception: {e}")
-            return {"success": False, "error": str(e)}
+            from src.tools.databricks_sql_tool import query_databricks_sql_fallback
+
+            result = json.loads(query_databricks_sql_fallback(question))
+            return {"success": result.get("success", False), "response": json.dumps(result, default=str), "data": result.get("data")}
+        except Exception as exc:
+            logger.error(f"Databricks query exception: {exc}")
+            return {"success": False, "error": str(exc)}
     
     def reset(self):
         self._session_id = None
@@ -733,7 +681,7 @@ class AutoDiscoveryOrchestrator:
     
     Follows your architecture:
     - Orchestrator coordinates
-    - Data Retrieval uses Fabric Data Agent
+    - Data Retrieval uses Databricks SQL
     - Hypothesis Generator creates hypotheses
     - RCA Analyst performs statistical analysis
     - Validator checks quality
@@ -779,10 +727,10 @@ class AutoDiscoveryOrchestrator:
         # Initialize AI Foundry client
         self.client = self.discovery._get_ai_client()
         
-        # Initialize Fabric Data Agent client
-        self.fabric_client = FabricDataAgentClient(
-            workspace_id=self.config.fabric_workspace_id,
-            agent_id=self.config.fabric_data_agent_id
+        # Initialize Databricks SQL client
+        self.databricks_client = DatabricksSQLClient(
+            server_hostname=self.config.databricks_server_hostname,
+            http_path=self.config.databricks_http_path
         )
         
         # Track active threads for cleanup
@@ -1040,18 +988,18 @@ class AutoDiscoveryOrchestrator:
             except:
                 pass
     
-    async def _query_fabric(self, question: str, state: InvestigationState) -> str:
+    async def _query_databricks(self, question: str, state: InvestigationState) -> str:
         """
         Query for business data.
         
-        Note: When the data_retrieval agent has the Fabric Data Agent tool attached
+        Note: When the data_retrieval agent has the Databricks SQL tool attached
         in Azure AI Foundry, it will automatically use that tool. We don't need
-        to call the Fabric API directly.
+        to call the Databricks API directly.
         """
         logger.info(f"Data query: {question[:80]}...")
         state.data_queries += 1
         
-        # The data_retrieval agent has the Fabric tool - just ask it directly
+        # The data_retrieval agent has the Databricks tool - just ask it directly
         if "data_retrieval" in self.config.agents:
             try:
                 response = await self._call_agent("data_retrieval", question)
@@ -1061,18 +1009,18 @@ class AutoDiscoveryOrchestrator:
                 logger.warning(f"Data retrieval agent failed: {e}")
                 return f"Data query failed: {e}"
         
-        # Fallback: try direct Fabric client if configured
-        if self.fabric_client and self.fabric_client.workspace_id:
+        # Fallback: try direct Databricks client if configured
+        if self.databricks_client and self.databricks_client.workspace_id:
             context = f"RCA Investigation: {state.question}"
-            result = self.fabric_client.query(question, context)
+            result = self.databricks_client.query(question, context)
             
             if result.get("success"):
                 response = result.get("response", "No data returned")
-                self._notify_data("Fabric Data Agent", f"Q: {question}\nA: {response[:500]}")
+                self._notify_data("Databricks SQL", f"Q: {question}\nA: {response[:500]}")
                 return response
             else:
                 error = result.get("error", "Unknown error")
-                logger.warning(f"Fabric query failed: {error}")
+                logger.warning(f"Databricks query failed: {error}")
                 return f"Data query failed: {error}"
         
         return "No data source available"
@@ -1088,7 +1036,7 @@ class AutoDiscoveryOrchestrator:
         Run a full RCA investigation following your architecture.
         
         Flow:
-        1. Data Retrieval Agent → Fabric Data Agent
+        1. Data Retrieval Agent → Databricks SQL
         2. Hypothesis Generator → Creates hypotheses
         3. RCA Analyst → Statistical analysis
         4. Validator → Quality checks (optional)
@@ -1115,14 +1063,14 @@ class AutoDiscoveryOrchestrator:
         try:
             # ================================================================
             # PHASE 1: DATA RETRIEVAL
-            # The Data Retrieval Agent has the Fabric tool attached -
-            # it will automatically query Fabric when needed!
+            # The Data Retrieval Agent has the Databricks tool attached -
+            # it will automatically query Databricks when needed!
             # ================================================================
-            self._notify_phase(Phase.DATA_RETRIEVAL, "Retrieving data from Fabric...")
+            self._notify_phase(Phase.DATA_RETRIEVAL, "Retrieving data from Databricks...")
             state.current_phase = Phase.DATA_RETRIEVAL
             phase_start = time.time()
             
-            # Let the data retrieval agent (with Fabric tool) gather the data
+            # Let the data retrieval agent (with Databricks tool) gather the data
             data_prompt = f"""
 You are investigating: "{question}"
 
@@ -1350,7 +1298,7 @@ Provide a structured summary of the data you find.
             except:
                 pass
         self._active_threads.clear()
-        self.fabric_client.reset()
+        self.databricks_client.reset()
     
     def get_config(self) -> DiscoveredConfig:
         """Get discovered configuration."""

@@ -41,21 +41,18 @@ class AzureAIConfig:
 
 
 @dataclass
-class FabricConfig:
-    """Microsoft Fabric Data Agent configuration."""
-    workspace_id: str = field(default_factory=lambda: os.getenv("FABRIC_WORKSPACE_ID", ""))
-    agent_id: str = field(default_factory=lambda: os.getenv("FABRIC_DATA_AGENT_ID", ""))
-    tenant_id: str = field(default_factory=lambda: os.getenv("FABRIC_TENANT_ID", ""))
-    
-    # Legacy name support
-    @property
-    def data_agent_id(self) -> str:
-        return self.agent_id
+class DatabricksConfig:
+    """Azure Databricks SQL Warehouse configuration."""
+    server_hostname: str = field(default_factory=lambda: os.getenv("DATABRICKS_SERVER_HOSTNAME", ""))
+    http_path: str = field(default_factory=lambda: os.getenv("DATABRICKS_HTTP_PATH", ""))
+    token: str = field(default_factory=lambda: os.getenv("DATABRICKS_TOKEN", ""))
+    catalog: str = field(default_factory=lambda: os.getenv("DATABRICKS_CATALOG", "main"))
+    schema: str = field(default_factory=lambda: os.getenv("DATABRICKS_SCHEMA", "rca_demo"))
     
     @property
     def is_configured(self) -> bool:
-        """Check if Fabric is properly configured."""
-        return bool(self.workspace_id and self.agent_id)
+        """Check if Databricks is properly configured."""
+        return bool(self.server_hostname and self.http_path and self.token)
 
 
 @dataclass
@@ -71,14 +68,14 @@ class AppConfig:
 class Settings:
     """Main settings container."""
     azure_ai: AzureAIConfig = field(default_factory=AzureAIConfig)
-    fabric: FabricConfig = field(default_factory=FabricConfig)
+    databricks: DatabricksConfig = field(default_factory=DatabricksConfig)
     app: AppConfig = field(default_factory=AppConfig)
     
     def validate(self) -> Dict[str, bool]:
         """Validate all configurations and return status."""
         return {
             "azure_ai": self.azure_ai.is_configured,
-            "fabric": self.fabric.is_configured,
+            "databricks": self.databricks.is_configured,
         }
     
     def summary(self) -> str:
@@ -89,7 +86,7 @@ class Settings:
             "=" * 50,
             f"Azure AI Endpoint: {self.azure_ai.endpoint[:50]}..." if self.azure_ai.endpoint else "Azure AI: Not configured",
             f"Azure AI Model: {self.azure_ai.model_deployment}",
-            f"Fabric Workspace: {self.fabric.workspace_id[:20]}..." if self.fabric.workspace_id else "Fabric: Not configured",
+            f"Databricks Host: {self.databricks.server_hostname[:30]}..." if self.databricks.server_hostname else "Databricks: Not configured",
             "=" * 50,
         ]
         return "\n".join(lines)

@@ -30,7 +30,7 @@ Coordinate analysis agents, guide the investigation flow, and ensure comprehensi
         "display_name": "DataRetrivalSpecialist", 
         "description": "Retrieves and structures business data",
         "prompt": """You are a Data Retrieval Specialist responsible for querying business data.
-Extract, structure, and summarize data for RCA investigations using the Fabric Data Agent tool."""
+Extract, structure, and summarize data for RCA investigations using the Databricks SQL tool."""
     },
     "hypothesis_generator": {
         "names": ["hypothesisagent", "hypothesis", "hypothesisgenerator"],
@@ -89,7 +89,7 @@ class AgentRegistry:
         Discover all agents in the Azure AI Foundry project.
         
         Returns:
-            Dict mapping role name to agent ID
+            Dict mapping role name to HTTP path
         """
         logger.info("Discovering agents...")
         
@@ -124,7 +124,7 @@ class AgentRegistry:
         return None
     
     def get_agent_id(self, role: str) -> Optional[str]:
-        """Get agent ID for a role."""
+        """Get HTTP path for a role."""
         return self.agents.get(role)
     
     def get_missing_roles(self) -> List[str]:

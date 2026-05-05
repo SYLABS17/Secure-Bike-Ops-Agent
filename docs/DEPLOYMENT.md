@@ -1,6 +1,6 @@
 # 🚀 RCA Agent Deployment Guide
 
-## Complete Step-by-Step Guide for Azure AI Foundry + Microsoft Fabric
+## Complete Step-by-Step Guide for Azure AI Foundry + Azure Databricks
 
 ---
 
@@ -8,7 +8,7 @@
 
 1. [Prerequisites](#1-prerequisites)
 2. [Azure Resource Setup](#2-azure-resource-setup)
-3. [Microsoft Fabric Configuration](#3-microsoft-fabric-configuration)
+3. [Azure Databricks Configuration](#3-microsoft-databricks-configuration)
 4. [Local Development Setup](#4-local-development-setup)
 5. [Create Agent Tools](#5-create-agent-tools)
 6. [Azure Deployment](#6-azure-deployment)
@@ -25,7 +25,7 @@
 | Requirement | Details |
 |-------------|---------|
 | Azure Subscription | With contributor access |
-| Microsoft Fabric | Capacity (F2 or higher for production) |
+| Azure Databricks | Capacity (F2 or higher for production) |
 | Azure AI Foundry | Access to create AI projects |
 | Python | 3.11 or higher |
 
@@ -125,7 +125,7 @@ az ml workspace create \
 # https://<region>.api.azureml.ms;<subscription-id>;<resource-group>;<project-name>
 ```
 
-### 2.5 Create Service Principal (for Fabric authentication)
+### 2.5 Create Service Principal (for Databricks authentication)
 
 ```bash
 # Create Service Principal
@@ -145,11 +145,11 @@ az ad sp create-for-rbac \
 
 ---
 
-## 3. Microsoft Fabric Configuration
+## 3. Azure Databricks Configuration
 
-### 3.1 Get Fabric SQL Endpoint
+### 3.1 Get Databricks SQL Endpoint
 
-1. Go to [Microsoft Fabric Portal](https://app.fabric.microsoft.com)
+1. Go to [Azure Databricks Portal](https://app.databricks.microsoft.com)
 2. Navigate to your **Workspace**
 3. Open your **Lakehouse** (with AdventureWorks data)
 4. Click **SQL analytics endpoint** in the top right
@@ -157,20 +157,20 @@ az ad sp create-for-rbac \
 6. Copy the **SQL connection string**
 
 ```
-# Format: <workspace-name>.datawarehouse.fabric.microsoft.com
-# Example: myworkspace-abc123.datawarehouse.fabric.microsoft.com
+# Format: <workspace-name>.datawarehouse.databricks.microsoft.com
+# Example: myworkspace-abc123.datawarehouse.databricks.microsoft.com
 ```
 
 ### 3.2 Get Database Name
 
 The database name is your Lakehouse name. Find it in:
-- Fabric Portal → Your Workspace → Lakehouse name
+- Azure Databricks workspace → Your Workspace → Lakehouse name
 
-### 3.3 Grant Service Principal Access to Fabric
+### 3.3 Grant Service Principal Access to Databricks
 
 #### Option A: Workspace-level access (Easier)
 
-1. In Fabric Portal, go to your Workspace
+1. In Azure Databricks workspace, go to your Workspace
 2. Click **Manage access** (top right)
 3. Click **+ Add people or groups**
 4. Search for your Service Principal name (`rca-agent-sp`)
@@ -186,7 +186,7 @@ The database name is your Lakehouse name. Find it in:
 
 ### 3.4 Verify AdventureWorks Tables Exist
 
-Run this in Fabric SQL endpoint to confirm:
+Run this in Databricks SQL warehouse to confirm:
 
 ```sql
 -- Check tables exist
@@ -249,14 +249,14 @@ AZURE_AI_MODEL_DEPLOYMENT=gpt-4o
 AZURE_AI_AGENT_NAME=rca-agent
 
 # ==============================================================================
-# Microsoft Fabric Configuration  
+# Azure Databricks Configuration
 # ==============================================================================
-FABRIC_SQL_ENDPOINT=your-workspace.datawarehouse.fabric.microsoft.com
-FABRIC_DATABASE_NAME=your_lakehouse_name
-FABRIC_TENANT_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
-FABRIC_CLIENT_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
-FABRIC_CLIENT_SECRET=your-client-secret
-FABRIC_TABLE_PREFIX=adventureworks_
+DATABRICKS_SERVER_HOSTNAME=<your-workspace-host>.azuredatabricks.net
+DATABRICKS_HTTP_PATH=/sql/1.0/warehouses/<warehouse-id>
+DATABRICKS_TOKEN=<your-databricks-token>
+DATABRICKS_CATALOG=main
+DATABRICKS_SCHEMA=rca_demo
+DATABRICKS_TABLE_PREFIX=adventureworks_
 
 # ==============================================================================
 # Application Settings
@@ -285,7 +285,7 @@ az account set --subscription "<your-subscription-id>"
 az account show
 ```
 
-### 4.5 Test Fabric Connection
+### 4.5 Test Databricks Connection
 
 Create a test script:
 
@@ -303,9 +303,9 @@ print("=" * 50)
 
 required_vars = [
     "AZURE_AI_PROJECT_CONNECTION_STRING",
-    "FABRIC_SQL_ENDPOINT",
-    "FABRIC_DATABASE_NAME",
-    "FABRIC_TENANT_ID"
+    "DATABRICKS_SERVER_HOSTNAME",
+    "DATABRICKS_HTTP_PATH",
+    "DATABRICKS_TOKEN"
 ]
 
 for var in required_vars:
@@ -319,8 +319,8 @@ print("Import Test")
 print("=" * 50)
 
 try:
-    from src.data.fabric_connector import FabricConnector
-    print("✓ FabricConnector imported")
+    from src.data.databricks_connector import DatabricksConnector
+    print("✓ DatabricksConnector imported")
 except Exception as e:
     print(f"✗ Import failed: {e}")
 
@@ -348,7 +348,7 @@ python test_connection.py
 
 ## 5. Create Agent Tools
 
-Before running the agent, you need to create the tools that connect to your Fabric data. Create this file:
+Before running the agent, you need to create the tools that connect to your Databricks data. Create this file:
 
 ### 5.1 Create SQL Query Tool
 
@@ -364,13 +364,13 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# For now, use a simplified connector that works with pyodbc
+# For now, use a simplified connector that works with databricks-sql-connector
 def execute_sql_query(
     query: str,
     max_rows: int = 1000
 ) -> str:
     """
-    Execute a SQL query against the Fabric SQL endpoint.
+    Execute a SQL query against the Databricks SQL warehouse.
     
     Args:
         query: SQL query to execute
@@ -379,41 +379,27 @@ def execute_sql_query(
     Returns:
         JSON string with query results
     """
-    import pyodbc
-    from azure.identity import ClientSecretCredential
-    import struct
-    
-    # Get credentials
-    tenant_id = os.getenv("FABRIC_TENANT_ID")
-    client_id = os.getenv("FABRIC_CLIENT_ID")
-    client_secret = os.getenv("FABRIC_CLIENT_SECRET")
-    sql_endpoint = os.getenv("FABRIC_SQL_ENDPOINT")
-    database = os.getenv("FABRIC_DATABASE_NAME")
-    
-    # Get token
-    credential = ClientSecretCredential(tenant_id, client_id, client_secret)
-    token = credential.get_token("https://database.windows.net/.default")
-    
-    # Create token struct for pyodbc
-    token_bytes = token.token.encode("utf-16-le")
-    token_struct = struct.pack(f'<I{len(token_bytes)}s', len(token_bytes), token_bytes)
-    
-    # Connect
-    conn_str = (
-        f"DRIVER={{ODBC Driver 18 for SQL Server}};"
-        f"SERVER={sql_endpoint};"
-        f"DATABASE={database};"
-        f"Encrypt=yes;TrustServerCertificate=no;"
+    from databricks import sql
+
+    conn = sql.connect(
+        server_hostname=os.getenv("DATABRICKS_SERVER_HOSTNAME").replace("https://", "").rstrip("/"),
+        http_path=os.getenv("DATABRICKS_HTTP_PATH"),
+        access_token=os.getenv("DATABRICKS_TOKEN"),
+        catalog=os.getenv("DATABRICKS_CATALOG") or None,
+        schema=os.getenv("DATABRICKS_SCHEMA") or None,
     )
     
-    conn = pyodbc.connect(conn_str, attrs_before={1256: token_struct})
-    
     try:
-        # Add TOP clause if not present
-        if "TOP" not in query.upper() and "LIMIT" not in query.upper():
-            query = query.replace("SELECT ", f"SELECT TOP {max_rows} ", 1)
-        
-        df = pd.read_sql(query, conn)
+        query = query.strip().rstrip(";")
+        if " LIMIT " not in f" {query.upper()} ":
+            query = f"{query}\nLIMIT {max_rows}"
+
+        with conn.cursor() as cursor:
+            cursor.execute(query)
+            columns = [column[0] for column in cursor.description]
+            rows = cursor.fetchall()
+
+        df = pd.DataFrame([dict(zip(columns, row)) for row in rows])
         
         result = {
             "success": True,
@@ -453,19 +439,10 @@ def get_table_schema(table_name: str) -> str:
     Returns:
         JSON string with column information
     """
-    prefix = os.getenv("FABRIC_TABLE_PREFIX", "adventureworks_")
+    prefix = os.getenv("DATABRICKS_TABLE_PREFIX", "adventureworks_")
     full_name = f"{prefix}{table_name.lower()}" if not table_name.startswith(prefix) else table_name
     
-    query = f"""
-    SELECT 
-        COLUMN_NAME,
-        DATA_TYPE,
-        IS_NULLABLE,
-        CHARACTER_MAXIMUM_LENGTH
-    FROM INFORMATION_SCHEMA.COLUMNS
-    WHERE TABLE_NAME = '{full_name}'
-    ORDER BY ORDINAL_POSITION
-    """
+    query = f"DESCRIBE TABLE {full_name}"
     
     return execute_sql_query(query)
 
@@ -477,14 +454,9 @@ def list_available_tables() -> str:
     Returns:
         JSON string with table list
     """
-    prefix = os.getenv("FABRIC_TABLE_PREFIX", "adventureworks_")
+    prefix = os.getenv("DATABRICKS_TABLE_PREFIX", "adventureworks_")
     
-    query = f"""
-    SELECT TABLE_NAME, TABLE_TYPE
-    FROM INFORMATION_SCHEMA.TABLES
-    WHERE TABLE_NAME LIKE '{prefix}%'
-    ORDER BY TABLE_NAME
-    """
+    query = f"SHOW TABLES LIKE '{prefix}*'"
     
     return execute_sql_query(query)
 ```
@@ -649,15 +621,10 @@ az acr login --name rcaagentreg
 # Dockerfile
 FROM python:3.11-slim
 
-# Install ODBC driver for Fabric connection
+# Install lightweight OS dependencies used by Python packages
 RUN apt-get update && apt-get install -y \
     curl \
-    gnupg2 \
-    unixodbc-dev \
-    && curl https://packages.microsoft.com/keys/microsoft.asc | apt-key add - \
-    && curl https://packages.microsoft.com/config/debian/11/prod.list > /etc/apt/sources.list.d/mssql-release.list \
-    && apt-get update \
-    && ACCEPT_EULA=Y apt-get install -y msodbcsql18 \
+    ca-certificates \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
@@ -699,14 +666,15 @@ az containerapp create \
   --registry-server rcaagentreg.azurecr.io \
   --secrets \
     azure-ai-conn="<your-connection-string>" \
-    fabric-secret="<your-client-secret>" \
+        databricks-token="<your-databricks-token>" \
   --env-vars \
     AZURE_AI_PROJECT_CONNECTION_STRING=secretref:azure-ai-conn \
-    FABRIC_CLIENT_SECRET=secretref:fabric-secret \
-    FABRIC_SQL_ENDPOINT=<your-endpoint> \
-    FABRIC_DATABASE_NAME=<your-db> \
-    FABRIC_TENANT_ID=<your-tenant> \
-    FABRIC_CLIENT_ID=<your-client-id>
+        DATABRICKS_TOKEN=secretref:databricks-token \
+        DATABRICKS_SERVER_HOSTNAME=<your-workspace-host>.azuredatabricks.net \
+        DATABRICKS_HTTP_PATH=/sql/1.0/warehouses/<warehouse-id> \
+        DATABRICKS_CATALOG=main \
+        DATABRICKS_SCHEMA=rca_demo \
+        DATABRICKS_TABLE_PREFIX=adventureworks_
 ```
 
 ### 6.4 Alternative: Deploy as Azure Function
@@ -856,13 +824,13 @@ test_questions = [
 
 #### "Login failed for user"
 ```bash
-# Check Service Principal has Fabric access
-# In Fabric Portal: Workspace → Manage Access → Verify SP listed
+# Check Service Principal has Databricks access
+# In Azure Databricks workspace: Workspace → Manage Access → Verify SP listed
 ```
 
-#### "ODBC Driver not found"
+#### "Databricks SQL connector not found"
 ```bash
-# Install ODBC Driver 18
+# Install Databricks SQL connector 18
 curl https://packages.microsoft.com/keys/microsoft.asc | sudo apt-key add -
 curl https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/prod.list | sudo tee /etc/apt/sources.list.d/mssql-release.list
 sudo apt-get update
@@ -901,8 +869,8 @@ LOG_LEVEL=DEBUG
 ## 📞 Support
 
 - **Azure AI Foundry Docs**: https://learn.microsoft.com/azure/ai-studio/
-- **Fabric SQL Docs**: https://learn.microsoft.com/fabric/data-warehouse/
-- **ODBC Driver**: https://learn.microsoft.com/sql/connect/odbc/
+- **Databricks SQL Docs**: https://learn.microsoft.com/databricks/data-warehouse/
+- **Databricks SQL connector**: https://learn.microsoft.com/sql/connect/odbc/
 
 ---
 

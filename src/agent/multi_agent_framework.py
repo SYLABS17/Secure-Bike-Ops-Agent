@@ -400,7 +400,7 @@ class BaseAgent(ABC):
 # ==============================================================================
 
 class DataRetrievalAgent(BaseAgent):
-    """Agent that retrieves data from Fabric Data Agent."""
+    """Agent that retrieves data from Databricks SQL."""
     
     def __init__(self, client: AIProjectClient, system_prompt: str):
         super().__init__(
@@ -427,7 +427,7 @@ class DataRetrievalAgent(BaseAgent):
         
         Dimensions of Interest: {content.get('dimensions', ['All relevant'])}
         
-        Please query the Fabric Data Agent and return structured data.
+        Please query the Databricks SQL and return structured data.
         """
         
         return prompt

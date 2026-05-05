@@ -1,8 +1,8 @@
 """
-Simplified RCA Agent Runner - Uses Fabric Data Agent
+Simplified RCA Agent Runner - Uses Databricks SQL
 ====================================================
 
-This is the simplified entry point that uses your Fabric Data Agent
+This is the simplified entry point that uses your Databricks SQL
 for all data queries. No SQL configuration needed!
 
 Run with: streamlit run app_simple.py
@@ -28,14 +28,14 @@ if not os.getenv("AZURE_AI_PROJECT_CONNECTION_STRING"):
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from src.agent.fabric_agent_orchestrator import FabricAgentOrchestrator, Phase
+from src.agent.databricks_agent_orchestrator import DatabricksAgentOrchestrator, Phase
 
 # ============================================================================
 # PAGE CONFIG
 # ============================================================================
 
 st.set_page_config(
-    page_title="RCA Agent - Fabric Data Agent",
+    page_title="RCA Agent - Databricks SQL",
     page_icon="🔍",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -95,9 +95,9 @@ def check_configuration() -> Dict[str, bool]:
     """Check which required configs are present."""
     return {
         "AI Foundry": bool(os.getenv("AZURE_AI_PROJECT_CONNECTION_STRING")),
-        "Fabric Workspace": bool(os.getenv("FABRIC_WORKSPACE_ID")),
-        "Fabric Data Agent": bool(os.getenv("FABRIC_DATA_AGENT_ID")),
-        "Tenant ID": bool(os.getenv("FABRIC_TENANT_ID"))
+        "Databricks Workspace": bool(os.getenv("DATABRICKS_SERVER_HOSTNAME")),
+        "Databricks SQL": bool(os.getenv("DATABRICKS_HTTP_PATH")),
+        "Databricks Token": bool(os.getenv("DATABRICKS_TOKEN"))
     }
 
 def render_config_status():
@@ -192,7 +192,7 @@ def render_results(results: Dict[str, Any]):
     # Data Retrieved
     data_summary = results.get("data_summary", "")
     if data_summary:
-        with st.expander("📊 Data Retrieved from Fabric", expanded=False):
+        with st.expander("📊 Data Retrieved from Databricks", expanded=False):
             st.markdown(data_summary)
 
 async def run_investigation_async(question: str, progress_container):
@@ -208,7 +208,7 @@ async def run_investigation_async(question: str, progress_container):
             with st.expander(f"📊 Data from {source}", expanded=False):
                 st.markdown(data[:1000] + "..." if len(data) > 1000 else data)
     
-    orchestrator = FabricAgentOrchestrator(
+    orchestrator = DatabricksAgentOrchestrator(
         on_phase_update=on_phase,
         on_data_retrieved=on_data
     )
@@ -229,7 +229,7 @@ async def run_investigation_async(question: str, progress_container):
 def main():
     # Header
     st.markdown('<h1 class="main-header">🔍 RCA Agent</h1>', unsafe_allow_html=True)
-    st.markdown('<p class="subtitle">Root Cause Analysis powered by Azure AI + Fabric Data Agent</p>', unsafe_allow_html=True)
+    st.markdown('<p class="subtitle">Root Cause Analysis powered by Azure AI + Databricks SQL</p>', unsafe_allow_html=True)
     
     # Sidebar config check
     is_configured = render_config_status()
@@ -239,7 +239,7 @@ def main():
     st.sidebar.markdown("""
     1. Copy `.env.simple` to `.env`
     2. Add your **AI Foundry** connection string
-    3. Add your **Fabric** workspace & agent IDs
+    3. Add your **Databricks** workspace & HTTP paths
     4. Run `streamlit run app_simple.py`
     """)
     
@@ -254,9 +254,9 @@ def main():
         | Setting | Where to Get It |
         |---------|-----------------|
         | `AZURE_AI_PROJECT_CONNECTION_STRING` | Azure AI Foundry → Project → Settings |
-        | `FABRIC_WORKSPACE_ID` | Fabric Portal → Workspace → Settings |
-        | `FABRIC_DATA_AGENT_ID` | Fabric Portal → Your Data Agent |
-        | `FABRIC_TENANT_ID` | Azure Portal → Azure AD → Overview |
+        | `DATABRICKS_SERVER_HOSTNAME` | Azure Databricks workspace → Workspace → Settings |
+        | `DATABRICKS_HTTP_PATH` | Azure Databricks workspace → Your SQL Warehouse |
+        | `DATABRICKS_TOKEN` | Azure Databricks workspace → User Settings → Developer → Access tokens |
         
         Copy `.env.simple` to `.env` and fill in these values.
         """)
@@ -316,7 +316,7 @@ def main():
         
         progress_container = st.container()
         
-        with st.spinner("Running investigation using Fabric Data Agent..."):
+        with st.spinner("Running investigation using Databricks SQL..."):
             try:
                 result = asyncio.run(run_investigation_async(question, progress_container))
                 

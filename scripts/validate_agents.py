@@ -48,7 +48,7 @@ class AgentConfig:
     name: str
     role: str
     description: str
-    env_var: str  # Environment variable holding agent ID
+    env_var: str  # Environment variable holding HTTP path
     required: bool = True
 
 
@@ -73,7 +73,7 @@ EXPECTED_AGENTS = [
     AgentConfig(
         name="Data Retrieval Agent",
         role="data_retrieval",
-        description="Queries Fabric Data Agent for business data",
+        description="Queries Databricks SQL for business data",
         env_var="AGENT_DATA_RETRIEVAL_ID",
         required=True
     ),
@@ -179,7 +179,7 @@ class AgentValidator:
                 f"Could not parse connection string: {e}"
             )
         
-        # Check agent IDs
+        # Check HTTP paths
         missing_required = []
         missing_optional = []
         found_agents = []
@@ -201,7 +201,7 @@ class AgentValidator:
             self.add_result(
                 "Agent IDs",
                 ValidationStatus.PASSED,
-                f"Found {len(found_agents)} agent IDs configured",
+                f"Found {len(found_agents)} HTTP paths configured",
                 {"agents": ", ".join(found_agents)}
             )
         
@@ -209,7 +209,7 @@ class AgentValidator:
             self.add_result(
                 "Required Agent IDs",
                 ValidationStatus.FAILED,
-                f"Missing {len(missing_required)} required agent IDs",
+                f"Missing {len(missing_required)} required HTTP paths",
                 {"missing": ", ".join(missing_required)}
             )
             return False
@@ -418,7 +418,7 @@ class AgentValidator:
             return False
     
     def generate_config_template(self):
-        """Generate a .env template with agent IDs."""
+        """Generate a .env template with HTTP paths."""
         print("\n" + "=" * 60)
         print("CONFIGURATION TEMPLATE")
         print("=" * 60 + "\n")
@@ -440,13 +440,13 @@ AGENT_VALIDATOR_ID=<validator-agent-id>
 AGENT_INSIGHT_SYNTHESIZER_ID=<insight-synthesizer-agent-id>
 AGENT_REPORT_GENERATOR_ID=<report-generator-agent-id>
 
-# Fabric Configuration
-FABRIC_SQL_ENDPOINT=<your-workspace>.datawarehouse.fabric.microsoft.com
-FABRIC_DATABASE_NAME=<your-lakehouse-name>
-FABRIC_TENANT_ID=<your-tenant-id>
-FABRIC_CLIENT_ID=<your-service-principal-client-id>
-FABRIC_CLIENT_SECRET=<your-service-principal-secret>
-FABRIC_TABLE_PREFIX=adventureworks_
+# Databricks Configuration
+DATABRICKS_SERVER_HOSTNAME=<your-workspace-host>.azuredatabricks.net
+DATABRICKS_HTTP_PATH=/sql/1.0/warehouses/<warehouse-id>
+DATABRICKS_TOKEN=<your-databricks-token>
+DATABRICKS_CATALOG=main
+DATABRICKS_SCHEMA=rca_demo
+DATABRICKS_TABLE_PREFIX=adventureworks_
 """)
     
     def print_summary(self):

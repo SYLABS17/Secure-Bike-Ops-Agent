@@ -135,9 +135,9 @@ class UnifiedOrchestrator:
         """Get or create RCA orchestrator."""
         if self._rca_orchestrator is None:
             try:
-                # Try to import the fabric agent orchestrator
-                from ..agent.fabric_agent_orchestrator import FabricAgentOrchestrator
-                self._rca_orchestrator = FabricAgentOrchestrator()
+                # Try to import the databricks agent orchestrator
+                from ..agent.databricks_agent_orchestrator import DatabricksAgentOrchestrator
+                self._rca_orchestrator = DatabricksAgentOrchestrator()
             except Exception as e:
                 logger.warning(f"Could not initialize RCA orchestrator: {e}")
                 # Fallback to mock
@@ -492,7 +492,7 @@ class MockRCAOrchestrator:
                 'Implement proactive outreach for enterprise accounts showing reduced engagement'
             ],
             'analysis_steps': [
-                'Retrieved sales and revenue data from Fabric Data Agent',
+                'Retrieved sales and revenue data from Databricks SQL',
                 'Performed dimension-level impact analysis',
                 'Identified anomalies using statistical methods',
                 'Cross-referenced with external market data',

@@ -1,8 +1,8 @@
 # Enterprise RCA Agent
 
-An enterprise-grade Root Cause Analysis (RCA) agent that uses Azure AI Foundry, Microsoft Fabric, and governed analytics tooling to investigate business metric anomalies. The solution is designed to answer questions like: "Why did revenue drop last quarter?", "Which product categories explain the margin variance?", and "What customer or territory segments are driving the change?"
+An enterprise-grade Root Cause Analysis (RCA) agent that uses Azure AI Foundry, Azure Databricks, and governed analytics tooling to investigate business metric anomalies. The solution is designed to answer questions like: "Why did revenue drop last quarter?", "Which product categories explain the margin variance?", and "What customer or territory segments are driving the change?"
 
-The project includes a Streamlit experience, multi-agent orchestration code, Fabric SQL and Fabric Data Agent integrations, statistical analysis tools, deployment guidance, and a complete AdventureWorks Lakehouse business case for demonstrating the solution safely before connecting production data.
+The project includes a Streamlit experience, multi-agent orchestration code, Databricks SQL and Databricks SQL integrations, statistical analysis tools, deployment guidance, and a complete AdventureWorks Lakehouse business case for demonstrating the solution safely before connecting production data.
 
 ## What This Repository Contains
 
@@ -10,8 +10,8 @@ This repository is a working implementation and reference architecture for an AI
 
 - A multi-agent RCA workflow built around Azure AI Foundry agents.
 - Direct Azure AI REST client support for API-key-based agent orchestration.
-- Fabric SQL endpoint tooling for governed Lakehouse queries.
-- Optional Fabric Data Agent integration for natural language data access.
+- Databricks SQL warehouse tooling for governed Lakehouse queries.
+- Optional Databricks SQL integration for natural language data access.
 - Statistical analysis modules for Pareto, contribution, and anomaly analysis.
 - Streamlit application entry points for local demos and interactive workflows.
 - Environment templates with placeholders only, not live secrets.
@@ -25,7 +25,7 @@ The RCA Agent compresses that cycle by using specialized agents and deterministi
 
 1. Interpret the business question.
 2. Create a structured investigation plan.
-3. Retrieve relevant data from Microsoft Fabric.
+3. Retrieve relevant data from Azure Databricks.
 4. Generate hypotheses using RCA frameworks.
 5. Quantify impact by dimension.
 6. Validate findings and caveats.
@@ -44,7 +44,7 @@ The RCA Agent compresses that cycle by using specialized agents and deterministi
 
 ## Business Case And Demo Dataset
 
-The first recommended demonstration uses AdventureWorks data loaded into a Microsoft Fabric Lakehouse. AdventureWorks is useful because it has sales orders, order details, products, categories, customers, and territories, which are enough to demonstrate realistic RCA scenarios without exposing production data.
+The first recommended demonstration uses AdventureWorks data loaded into a Azure Databricks Lakehouse. AdventureWorks is useful because it has sales orders, order details, products, categories, customers, and territories, which are enough to demonstrate realistic RCA scenarios without exposing production data.
 
 Read the full business case, ROI model, and AdventureWorks Lakehouse setup plan in [docs/BUSINESS_CASE.md](docs/BUSINESS_CASE.md).
 
@@ -66,7 +66,7 @@ The repository also includes a Neo4j graph database package named `RCA DB`. This
 Report -> Observation -> Driver -> Evidence -> Recommendation -> Action -> Owner
 ```
 
-Use this path when the goal is graph explainability, RCA memory, owner accountability, or Neo4j Aura demos. Fabric remains the preferred layer for large-scale numeric aggregation; Neo4j stores the relationships behind the investigation.
+Use this path when the goal is graph explainability, RCA memory, owner accountability, or Neo4j Aura demos. Databricks remains the preferred layer for large-scale numeric aggregation; Neo4j stores the relationships behind the investigation.
 
 - [docs/GRAPH_DB_RCA_DB.md](docs/GRAPH_DB_RCA_DB.md): graph model, schema, tradeoffs, and production hardening.
 - [docs/GRAPH_DB_BUSINESS_CASE.md](docs/GRAPH_DB_BUSINESS_CASE.md): business case for the Neo4j RCA DB layer.
@@ -97,14 +97,14 @@ RCA Orchestration Layer
         |       +--> Report Generator
         |
         +--> Tool Layer
-        |       +--> Fabric SQL Query Tool
-        |       +--> Fabric Data Agent Tool
+        |       +--> Databricks SQL Query Tool
+        |       +--> Databricks SQL Tool
         |       +--> Pareto Analysis
         |       +--> Contribution Analysis
         |       +--> Anomaly Detection
         |
         v
-Microsoft Fabric Lakehouse / SQL Analytics Endpoint
+Azure Databricks Lakehouse / SQL Analytics Endpoint
         |
         v
 AdventureWorks or Enterprise Curated Tables
@@ -161,7 +161,7 @@ rca-agent/
 |   |-- diagnose_auth.py           Azure AI authentication diagnostics
 |   |-- setup_agents_api.py        Azure AI agent creation via REST API
 |   |-- validate_agents.py         Agent validation utility
-|   |-- verify_setup.py            Environment and Fabric verification utility
+|   |-- verify_setup.py            Environment and Databricks verification utility
 |   |-- run_multi_agent.py         CLI runner for multi-agent investigations
 |-- src/
 |   |-- agent/                     Foundry agent orchestration implementations
@@ -169,9 +169,9 @@ rca-agent/
 |   |-- analytics/                 Deterministic analysis methods
 |   |-- clients/                   Azure AI REST client
 |   |-- config/                    Runtime settings models
-|   |-- data/                      Fabric connector, schema registry, query builder
+|   |-- data/                      Databricks connector, schema registry, query builder
 |   |-- integrations/              Deep research, Grafiti, SharePoint integration stubs
-|   |-- tools/                     SQL, Fabric Data Agent, and analysis tools
+|   |-- tools/                     SQL, Databricks SQL, and analysis tools
 |   |-- utils/                     Shared utilities
 |-- tests/
     |-- test_integrations_e2e.py   Integration test scaffold
@@ -186,24 +186,24 @@ The agent architecture separates responsibilities across specialized roles:
 | Agent | Responsibility |
 | --- | --- |
 | Orchestrator | Parses the user question, plans the investigation, coordinates specialists, and manages the final answer flow. |
-| Data Retrieval | Determines which data is required and retrieves it through Fabric SQL or Fabric Data Agent. |
+| Data Retrieval | Determines which data is required and retrieves it through Databricks SQL or Databricks SQL. |
 | Hypothesis Generator | Generates testable hypotheses using structured RCA patterns such as 5 Whys, fishbone, and mix-volume-rate decomposition. |
 | RCA Analyst | Applies quantitative methods to test hypotheses and rank drivers by impact. |
 | Validator | Checks data quality, reasoning quality, sample size, caveats, and unsupported claims. |
 | Insight Synthesizer | Connects findings across dimensions and identifies strategic implications. |
 | Report Generator | Produces an executive-ready summary with evidence, ranked root causes, confidence, and recommendations. |
 
-### Microsoft Fabric Data Layer
+### Azure Databricks Data Layer
 
-The recommended data layer is a Fabric Lakehouse with a SQL analytics endpoint. The demo uses AdventureWorks tables, but the same architecture can support production domains such as sales, support, finance, supply chain, marketing, or operations.
+The recommended data layer is a Databricks Lakehouse with a SQL analytics endpoint. The demo uses AdventureWorks tables, but the same architecture can support production domains such as sales, support, finance, supply chain, marketing, or operations.
 
 Core data patterns:
 
-- Bronze or raw files land in Fabric Lakehouse files.
+- Bronze or raw files land in Databricks Lakehouse files.
 - Silver Delta tables standardize column names, types, and keys.
 - Gold views expose analyst-friendly RCA surfaces.
 - SQL endpoint provides governed T-SQL access.
-- Fabric Data Agent can provide natural language query support where available.
+- Databricks SQL can provide natural language query support where available.
 
 ### Analytics Tool Layer
 
@@ -212,15 +212,15 @@ The agent should not rely on language-model reasoning for every calculation. Det
 - [src/analytics/pareto.py](src/analytics/pareto.py): identifies the vital few contributors.
 - [src/analytics/contribution.py](src/analytics/contribution.py): quantifies baseline-to-comparison changes by dimension.
 - [src/analytics/anomaly.py](src/analytics/anomaly.py): flags unusual values using statistical methods.
-- [src/tools/sql_query_tool.py](src/tools/sql_query_tool.py): runs governed Fabric SQL queries and returns structured JSON.
-- [src/tools/fabric_data_agent_tool.py](src/tools/fabric_data_agent_tool.py): calls Fabric Data Agent when configured.
+- [src/tools/sql_query_tool.py](src/tools/sql_query_tool.py): runs governed Databricks SQL queries and returns structured JSON.
+- [src/tools/databricks_sql_tool.py](src/tools/databricks_sql_tool.py): calls Databricks SQL when configured.
 
 ## End-To-End Investigation Flow
 
 1. A user asks a business question, such as "Why did revenue decline in Q4?"
 2. The orchestration layer extracts metric, time periods, relevant dimensions, and ambiguity.
 3. The data retrieval role identifies required tables and queries.
-4. Fabric SQL or Fabric Data Agent retrieves the relevant facts and dimensional breakdowns.
+4. Databricks SQL or Databricks SQL retrieves the relevant facts and dimensional breakdowns.
 5. The hypothesis generator proposes likely drivers such as volume decline, product mix shift, discounting, territory weakness, seasonality, or customer attrition.
 6. The RCA analyst applies contribution, Pareto, and anomaly analysis to quantify drivers.
 7. The validator checks whether evidence supports the claims.
@@ -243,9 +243,9 @@ For the Neo4j path, the RCA outcome can be stored and explored as a graph:
 
 - Windows, macOS, or Linux with Python 3.10 or later.
 - Azure subscription with access to Azure AI Foundry or Azure AI Services.
-- Microsoft Fabric workspace and Lakehouse for data-backed investigations.
+- Azure Databricks workspace and Lakehouse for data-backed investigations.
 - Azure CLI authenticated with `az login` for identity-based flows.
-- ODBC Driver 18 for SQL Server if using direct Fabric SQL access.
+- Databricks SQL connector if using direct Databricks SQL access.
 
 ### Clone And Set Up
 
@@ -287,15 +287,15 @@ Alternative connection string style:
 AZURE_AI_PROJECT_CONNECTION_STRING=https://<region>.api.azureml.ms;<subscription-id>;<resource-group>;<project-name>
 ```
 
-### Minimum Fabric Configuration
+### Minimum Databricks Configuration
 
 ```env
-FABRIC_SQL_ENDPOINT=<workspace-or-sql-endpoint>.datawarehouse.fabric.microsoft.com
-FABRIC_DATABASE_NAME=RCAAdventureWorksLH
-FABRIC_TABLE_PREFIX=adventureworks_
-FABRIC_TENANT_ID=<tenant-id>
-FABRIC_CLIENT_ID=<client-id>
-FABRIC_CLIENT_SECRET=<client-secret>
+DATABRICKS_SERVER_HOSTNAME=<your-workspace-host>.azuredatabricks.net
+DATABRICKS_HTTP_PATH=/sql/1.0/warehouses/<warehouse-id>
+DATABRICKS_TOKEN=<your-databricks-token>
+DATABRICKS_CATALOG=main
+DATABRICKS_SCHEMA=rca_demo
+DATABRICKS_TABLE_PREFIX=adventureworks_
 ```
 
 For production, prefer managed identity or a secret store rather than local secrets.
@@ -352,7 +352,7 @@ Validate agent configuration:
 python scripts/validate_agents.py --verbose
 ```
 
-Verify local setup and Fabric connectivity:
+Verify local setup and Databricks connectivity:
 
 ```bash
 python scripts/verify_setup.py
@@ -366,11 +366,11 @@ python scripts/diagnose_auth.py
 
 ## AdventureWorks Lakehouse Setup Summary
 
-1. Create a Fabric Lakehouse named `RCAAdventureWorksLH`.
+1. Create a Databricks Lakehouse named `RCAAdventureWorksLH`.
 2. Upload AdventureWorks source files into `Files/adventureworks/raw`.
-3. Use a Fabric notebook to normalize columns and write Delta tables.
+3. Use a Databricks notebook to normalize columns and write Delta tables.
 4. Create a gold view such as `adventureworks_sales_rca`.
-5. Configure `.env` with the Fabric SQL endpoint and Lakehouse name.
+5. Configure `.env` with the Databricks SQL warehouse and Lakehouse name.
 6. Grant the runtime identity read access to the workspace and Lakehouse.
 7. Test queries through [src/tools/sql_query_tool.py](src/tools/sql_query_tool.py).
 
@@ -404,7 +404,7 @@ The desired report shape is:
 
 Security principles:
 
-- Never commit `.env`, `.env.local`, keys, tokens, tenant IDs, workspace IDs, or endpoint-specific secrets.
+- Never commit `.env`, `.env.local`, keys, tokens, tenant IDs, server hostnames, or endpoint-specific secrets.
 - Keep committed configuration files as placeholders only.
 - Store production secrets in Azure Key Vault, Azure Container Apps secrets, GitHub Actions secrets, or another approved secret store.
 - Prefer managed identity for Azure-hosted workloads where supported.
@@ -446,13 +446,13 @@ Current validation utilities focus on configuration and integration readiness. B
 - SQL safety and allowlisted schemas.
 - Analytics calculations on known fixtures.
 - Agent prompt regression scenarios.
-- Fabric connector error handling.
+- Databricks connector error handling.
 - Report schema and output validation.
 - Secret scanning in CI.
 
 ## Known Constraints
 
-- Fabric SQL access requires correct workspace permissions and ODBC setup for direct SQL flows.
+- Databricks SQL access requires correct workspace permissions and ODBC setup for direct SQL flows.
 - Agent quality depends on prompt quality, available data, and schema clarity.
 - RCA findings are decision support, not automatic proof of causality.
 - Strong production use should include approved semantic models, query guardrails, and human review.

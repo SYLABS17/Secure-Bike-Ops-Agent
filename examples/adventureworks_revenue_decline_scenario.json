@@ -39,7 +39,7 @@
     "discount_rate",
     "customer_count"
   ],
-  "fabric": {
+  "databricks": {
     "lakehouse_name": "RCAAdventureWorksLH",
     "gold_view": "adventureworks_sales_rca",
     "table_prefix": "adventureworks_"

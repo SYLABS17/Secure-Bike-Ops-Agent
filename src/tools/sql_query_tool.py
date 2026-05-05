@@ -1,241 +1,161 @@
 """
-SQL Query Tool for RCA Agent
-Executes queries against Microsoft Fabric SQL endpoint
+SQL Query Tool for RCA Agent.
+Executes read-only queries against an Azure Databricks SQL warehouse.
 """
 
 import json
-import os
-import struct
 import logging
-from typing import Optional
+import os
+from typing import Any
 
 import pandas as pd
-import pyodbc
-from azure.identity import DefaultAzureCredential, ClientSecretCredential
+from databricks import sql
 from dotenv import load_dotenv
 
 load_dotenv()
 logger = logging.getLogger(__name__)
 
 
-def _get_fabric_connection():
-    """Create connection to Fabric SQL endpoint."""
-    sql_endpoint = os.getenv("FABRIC_SQL_ENDPOINT")
-    database = os.getenv("FABRIC_DATABASE_NAME")
-    tenant_id = os.getenv("FABRIC_TENANT_ID")
-    client_id = os.getenv("FABRIC_CLIENT_ID")
-    client_secret = os.getenv("FABRIC_CLIENT_SECRET")
-    
-    # Get credential
-    if client_id and client_secret:
-        credential = ClientSecretCredential(tenant_id, client_id, client_secret)
-    else:
-        credential = DefaultAzureCredential()
-    
-    # Get token
-    token = credential.get_token("https://database.windows.net/.default")
-    token_bytes = token.token.encode("utf-16-le")
-    token_struct = struct.pack(f'<I{len(token_bytes)}s', len(token_bytes), token_bytes)
-    
-    # Connect
-    conn_str = (
-        f"DRIVER={{ODBC Driver 18 for SQL Server}};"
-        f"SERVER={sql_endpoint};"
-        f"DATABASE={database};"
-        f"Encrypt=yes;TrustServerCertificate=no;"
+def _get_databricks_connection():
+    """Create a connection to a Databricks SQL warehouse."""
+    server_hostname = os.getenv("DATABRICKS_SERVER_HOSTNAME")
+    http_path = os.getenv("DATABRICKS_HTTP_PATH")
+    access_token = os.getenv("DATABRICKS_TOKEN")
+
+    if not server_hostname or not http_path or not access_token:
+        missing = [
+            name
+            for name, value in {
+                "DATABRICKS_SERVER_HOSTNAME": server_hostname,
+                "DATABRICKS_HTTP_PATH": http_path,
+                "DATABRICKS_TOKEN": access_token,
+            }.items()
+            if not value
+        ]
+        raise ValueError(f"Missing Databricks SQL configuration: {', '.join(missing)}")
+
+    return sql.connect(
+        server_hostname=server_hostname.replace("https://", "").rstrip("/"),
+        http_path=http_path,
+        access_token=access_token,
     )
-    
-    return pyodbc.connect(conn_str, attrs_before={1256: token_struct})
+
+
+def _serialize_rows(rows: list[tuple[Any, ...]], columns: list[str]) -> list[dict[str, Any]]:
+    return [dict(zip(columns, row)) for row in rows]
+
+
+def _limit_query(query: str, max_rows: int) -> str:
+    query_clean = query.strip().rstrip(";")
+    if " limit " in f" {query_clean.lower()} ":
+        return query_clean
+    return f"{query_clean}\nLIMIT {max_rows}"
 
 
 def execute_sql_query(query: str, max_rows: int = 1000) -> str:
     """
-    Execute a SQL query against the Fabric SQL endpoint and return results.
-    
-    Use this tool to query the AdventureWorks database tables. Available tables include:
-    - adventureworks_salesorderheader: Sales transactions with TotalDue, OrderDate, CustomerID, TerritoryID
-    - adventureworks_salesorderdetail: Order line items with ProductID, OrderQty, UnitPrice, LineTotal
-    - adventureworks_product: Products with Name, Color, Size, ListPrice, StandardCost
-    - adventureworks_productcategory: Categories (Bikes, Components, Clothing, Accessories)
-    - adventureworks_productsubcategory: Subcategories linked to categories
-    - adventureworks_customer: Customer information
-    - adventureworks_salesterritory: Sales regions with Name, CountryRegionCode, Group
-    
-    Args:
-        query: SQL query to execute. Use standard T-SQL syntax.
-        max_rows: Maximum rows to return (default 1000)
-        
-    Returns:
-        JSON string with query results including data, columns, and summary statistics
+    Execute a SQL query against the Databricks SQL warehouse and return JSON.
+
+    Use this tool to query the AdventureWorks Delta tables. The default table
+    prefix is `adventureworks_`, and the SQL dialect is Databricks SQL.
     """
-    logger.info(f"Executing SQL query: {query[:200]}...")
-    
+    logger.info("Executing Databricks SQL query: %s", query[:200])
+    query_to_run = _limit_query(query, max_rows)
+
     try:
-        conn = _get_fabric_connection()
-        
-        # Add TOP clause if not present to prevent huge result sets
-        query_upper = query.upper()
-        if "TOP" not in query_upper and "LIMIT" not in query_upper:
-            if "SELECT" in query_upper:
-                query = query.replace("SELECT ", f"SELECT TOP {max_rows} ", 1)
-                query = query.replace("select ", f"SELECT TOP {max_rows} ", 1)
-        
-        df = pd.read_sql(query, conn)
-        conn.close()
-        
-        # Build result
-        result = {
+        with _get_databricks_connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.execute(query_to_run)
+                columns = [column[0] for column in cursor.description] if cursor.description else []
+                rows = cursor.fetchall()
+
+        data = _serialize_rows(rows, columns)
+        df = pd.DataFrame(data)
+        result: dict[str, Any] = {
             "success": True,
-            "row_count": len(df),
-            "columns": list(df.columns),
-            "data": df.head(100).to_dict(orient="records"),  # Limit for token efficiency
+            "row_count": len(data),
+            "columns": columns,
+            "data": data[:100],
         }
-        
-        # Add summary for large results
-        if len(df) > 100:
-            result["note"] = f"Showing first 100 of {len(df)} rows"
-        
-        # Add basic stats for numeric columns
-        numeric_cols = df.select_dtypes(include=['number']).columns.tolist()
+
+        if len(data) > 100:
+            result["note"] = f"Showing first 100 of {len(data)} rows"
+
+        numeric_cols = df.select_dtypes(include=["number"]).columns.tolist() if not df.empty else []
         if numeric_cols:
-            stats = {}
-            for col in numeric_cols[:5]:  # Limit to first 5 numeric columns
-                stats[col] = {
+            result["numeric_summary"] = {
+                col: {
                     "sum": float(df[col].sum()),
                     "mean": float(df[col].mean()),
                     "min": float(df[col].min()),
-                    "max": float(df[col].max())
+                    "max": float(df[col].max()),
                 }
-            result["numeric_summary"] = stats
-        
-        logger.info(f"Query returned {len(df)} rows")
+                for col in numeric_cols[:5]
+            }
+
+        logger.info("Databricks SQL query returned %s rows", len(data))
         return json.dumps(result, default=str)
-        
-    except pyodbc.Error as e:
-        logger.error(f"SQL error: {e}")
-        return json.dumps({
-            "success": False,
-            "error": f"SQL Error: {str(e)}",
-            "query": query
-        })
-    except Exception as e:
-        logger.error(f"Query execution failed: {e}")
-        return json.dumps({
-            "success": False,
-            "error": str(e),
-            "query": query
-        })
+    except Exception as exc:
+        logger.error("Databricks SQL query failed: %s", exc)
+        return json.dumps({"success": False, "error": str(exc), "query": query})
+
+
+def _table_prefix() -> str:
+    return os.getenv("DATABRICKS_TABLE_PREFIX", "adventureworks_")
 
 
 def get_table_schema(table_name: str) -> str:
-    """
-    Get the schema (column definitions) for a specific table.
-    
-    Use this to understand what columns are available in a table before querying.
-    
-    Args:
-        table_name: Name of the table (e.g., 'salesorderheader', 'product')
-                   Can include or exclude the 'adventureworks_' prefix.
-        
-    Returns:
-        JSON string with column names, data types, and nullable flags
-    """
-    prefix = os.getenv("FABRIC_TABLE_PREFIX", "adventureworks_")
-    
-    # Normalize table name
-    if not table_name.lower().startswith(prefix.lower()):
-        full_name = f"{prefix}{table_name.lower()}"
-    else:
-        full_name = table_name.lower()
-    
-    query = f"""
-    SELECT 
-        COLUMN_NAME as column_name,
-        DATA_TYPE as data_type,
-        IS_NULLABLE as is_nullable,
-        CHARACTER_MAXIMUM_LENGTH as max_length
-    FROM INFORMATION_SCHEMA.COLUMNS
-    WHERE TABLE_NAME = '{full_name}'
-    ORDER BY ORDINAL_POSITION
-    """
-    
+    """Get column definitions for an AdventureWorks Delta table or view."""
+    prefix = _table_prefix()
+    full_name = table_name.lower() if table_name.lower().startswith(prefix.lower()) else f"{prefix}{table_name.lower()}"
+
+    query = f"DESCRIBE TABLE {full_name}"
     return execute_sql_query(query)
 
 
 def list_available_tables() -> str:
-    """
-    List all AdventureWorks tables available in the database.
-    
-    Use this to discover what tables you can query.
-    
-    Returns:
-        JSON string with list of table names
-    """
-    prefix = os.getenv("FABRIC_TABLE_PREFIX", "adventureworks_")
-    
+    """List AdventureWorks tables available in the configured Databricks catalog/schema."""
+    prefix = _table_prefix()
     query = f"""
-    SELECT 
-        TABLE_NAME as table_name,
-        TABLE_TYPE as table_type
-    FROM INFORMATION_SCHEMA.TABLES
-    WHERE TABLE_NAME LIKE '{prefix}%'
-    ORDER BY TABLE_NAME
+    SHOW TABLES LIKE '{prefix}*'
     """
-    
     return execute_sql_query(query)
 
 
 def get_date_range() -> str:
-    """
-    Get the date range of available sales data.
-    
-    Use this to understand what time periods can be analyzed.
-    
-    Returns:
-        JSON with min_date, max_date, and total_orders
-    """
-    prefix = os.getenv("FABRIC_TABLE_PREFIX", "adventureworks_")
-    
+    """Get the date range of available sales data."""
+    prefix = _table_prefix()
     query = f"""
-    SELECT 
-        MIN(OrderDate) as min_date,
-        MAX(OrderDate) as max_date,
-        COUNT(*) as total_orders
+    SELECT
+        MIN(OrderDate) AS min_date,
+        MAX(OrderDate) AS max_date,
+        COUNT(*) AS total_orders
     FROM {prefix}salesorderheader
     """
-    
     return execute_sql_query(query)
 
 
 def get_dimension_values(dimension: str) -> str:
-    """
-    Get distinct values for a dimension to understand available categories.
-    
-    Args:
-        dimension: One of 'territory', 'category', 'subcategory', 'product', 'status'
-        
-    Returns:
-        JSON with distinct values and counts
-    """
-    prefix = os.getenv("FABRIC_TABLE_PREFIX", "adventureworks_")
-    
+    """Get distinct values for a supported RCA dimension."""
+    prefix = _table_prefix()
+
     dimension_queries = {
         "territory": f"""
-            SELECT 
-                st.Name as dimension_value,
-                st.[Group] as region_group,
-                COUNT(DISTINCT soh.SalesOrderID) as order_count,
-                SUM(soh.TotalDue) as total_revenue
+            SELECT
+                st.Name AS dimension_value,
+                st.`Group` AS region_group,
+                COUNT(DISTINCT soh.SalesOrderID) AS order_count,
+                SUM(soh.TotalDue) AS total_revenue
             FROM {prefix}salesorderheader soh
             JOIN {prefix}salesterritory st ON soh.TerritoryID = st.TerritoryID
-            GROUP BY st.Name, st.[Group]
+            GROUP BY st.Name, st.`Group`
             ORDER BY total_revenue DESC
         """,
         "category": f"""
-            SELECT 
-                pc.Name as dimension_value,
-                COUNT(DISTINCT sod.SalesOrderID) as order_count,
-                SUM(sod.LineTotal) as total_revenue
+            SELECT
+                pc.Name AS dimension_value,
+                COUNT(DISTINCT sod.SalesOrderID) AS order_count,
+                SUM(sod.LineTotal) AS total_revenue
             FROM {prefix}salesorderdetail sod
             JOIN {prefix}product p ON sod.ProductID = p.ProductID
             JOIN {prefix}productsubcategory ps ON p.ProductSubcategoryID = ps.ProductSubcategoryID
@@ -244,11 +164,11 @@ def get_dimension_values(dimension: str) -> str:
             ORDER BY total_revenue DESC
         """,
         "subcategory": f"""
-            SELECT 
-                ps.Name as dimension_value,
-                pc.Name as category,
-                COUNT(DISTINCT sod.SalesOrderID) as order_count,
-                SUM(sod.LineTotal) as total_revenue
+            SELECT
+                ps.Name AS dimension_value,
+                pc.Name AS category,
+                COUNT(DISTINCT sod.SalesOrderID) AS order_count,
+                SUM(sod.LineTotal) AS total_revenue
             FROM {prefix}salesorderdetail sod
             JOIN {prefix}product p ON sod.ProductID = p.ProductID
             JOIN {prefix}productsubcategory ps ON p.ProductSubcategoryID = ps.ProductSubcategoryID
@@ -257,20 +177,21 @@ def get_dimension_values(dimension: str) -> str:
             ORDER BY total_revenue DESC
         """,
         "product": f"""
-            SELECT TOP 50
-                p.Name as dimension_value,
-                ps.Name as subcategory,
-                COUNT(DISTINCT sod.SalesOrderID) as order_count,
-                SUM(sod.LineTotal) as total_revenue
+            SELECT
+                p.Name AS dimension_value,
+                ps.Name AS subcategory,
+                COUNT(DISTINCT sod.SalesOrderID) AS order_count,
+                SUM(sod.LineTotal) AS total_revenue
             FROM {prefix}salesorderdetail sod
             JOIN {prefix}product p ON sod.ProductID = p.ProductID
             JOIN {prefix}productsubcategory ps ON p.ProductSubcategoryID = ps.ProductSubcategoryID
             GROUP BY p.Name, ps.Name
             ORDER BY total_revenue DESC
+            LIMIT 50
         """,
         "status": f"""
-            SELECT 
-                Status as dimension_value,
+            SELECT
+                Status AS dimension_value,
                 CASE Status
                     WHEN 1 THEN 'In Process'
                     WHEN 2 THEN 'Approved'
@@ -279,19 +200,19 @@ def get_dimension_values(dimension: str) -> str:
                     WHEN 5 THEN 'Shipped'
                     WHEN 6 THEN 'Cancelled'
                     ELSE 'Unknown'
-                END as status_name,
-                COUNT(*) as order_count,
-                SUM(TotalDue) as total_revenue
+                END AS status_name,
+                COUNT(*) AS order_count,
+                SUM(TotalDue) AS total_revenue
             FROM {prefix}salesorderheader
             GROUP BY Status
             ORDER BY order_count DESC
-        """
+        """,
     }
-    
+
     if dimension.lower() not in dimension_queries:
         return json.dumps({
             "success": False,
-            "error": f"Unknown dimension: {dimension}. Valid options: {list(dimension_queries.keys())}"
+            "error": f"Unknown dimension: {dimension}. Valid options: {list(dimension_queries.keys())}",
         })
-    
+
     return execute_sql_query(dimension_queries[dimension.lower()])

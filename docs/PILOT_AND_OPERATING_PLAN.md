@@ -14,7 +14,7 @@ Start narrow:
 
 - One business owner.
 - One metric family.
-- One Fabric Lakehouse domain.
+- One Databricks Lakehouse domain.
 - One approved gold view or semantic model.
 - Five to ten standard RCA questions.
 - A small number of approved dimensions.
@@ -24,7 +24,7 @@ Example pilot:
 ```text
 Metric family: Revenue and order volume
 Domain: Sales operations
-Data platform: Microsoft Fabric Lakehouse
+Data platform: Azure Databricks Lakehouse
 Primary view: sales_revenue_rca
 Dimensions: period, territory, product category, product subcategory, customer segment
 Users: Sales operations and finance analysts
@@ -70,7 +70,7 @@ Duration: 1-2 weeks.
 
 Activities:
 
-- Load source data into Fabric.
+- Load source data into Databricks.
 - Create curated tables and gold views.
 - Validate row counts and date ranges.
 - Add schema metadata.
@@ -150,7 +150,7 @@ New RCA domains should be onboarded through a lightweight intake form:
 - Metric family.
 - Business questions.
 - Source systems.
-- Fabric workspace and Lakehouse.
+- Databricks workspace and Lakehouse.
 - Approved dimensions.
 - Data sensitivity.
 - Required report audience.
@@ -186,7 +186,7 @@ Support tiers:
 | --- | --- | --- |
 | Tier 1 | Business or analytics owner | Question wording, report interpretation |
 | Tier 2 | Agent maintainer | Prompt issues, tool errors, schema mapping |
-| Tier 3 | Platform owner | Deployment, identity, Azure AI, Fabric connectivity |
+| Tier 3 | Platform owner | Deployment, identity, Azure AI, Databricks connectivity |
 
 ## Risk Register
 

@@ -114,13 +114,13 @@ async def main():
             for name, aid in extra.items():
                 print(f"   • {name}: {aid[:25]}...")
         
-        print(f"\n📊 Fabric Data Agent:")
-        if config.fabric_workspace_id:
-            print(f"   Workspace: {config.fabric_workspace_id}")
-            print(f"   Agent: {config.fabric_data_agent_id}")
+        print(f"\n📊 Databricks SQL:")
+        if config.databricks_server_hostname:
+            print(f"   Host: {config.databricks_server_hostname}")
+            print(f"   HTTP Path: {config.databricks_http_path}")
         else:
             print("   ⚠️ Not configured")
-            print("   Set FABRIC_WORKSPACE_ID and FABRIC_DATA_AGENT_ID for data queries")
+            print("   Set DATABRICKS_SERVER_HOSTNAME and DATABRICKS_HTTP_PATH for data queries")
         
         print(f"\n🧠 Model: {config.model_deployment}")
         

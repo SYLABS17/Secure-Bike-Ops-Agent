@@ -31,7 +31,7 @@ orchestrator:
     
     | Agent | Capability | When to Use |
     |-------|------------|-------------|
-    | `data_retrieval_agent` | Queries Fabric Data Agent for business data | Need raw data, metrics, KPIs |
+    | `data_retrieval_agent` | Queries Databricks SQL for business data | Need raw data, metrics, KPIs |
     | `rca_analyst_agent` | Statistical analysis (Pareto, contribution, anomaly) | Need to analyze patterns |
     | `hypothesis_agent` | Generates and tests hypotheses | Need to explore potential causes |
     | `report_generator_agent` | Creates executive summaries | Need final synthesis |
@@ -123,7 +123,7 @@ orchestrator:
 # ------------------------------------------------------------------------------
 # DATA RETRIEVAL AGENT
 # ------------------------------------------------------------------------------
-# Interfaces with Fabric Data Agent for all data needs
+# Interfaces with Databricks SQL for all data needs
 # ------------------------------------------------------------------------------
 data_retrieval:
   name: "Data Retrieval Specialist"
@@ -133,7 +133,7 @@ data_retrieval:
   system_prompt: |
     # Role: Data Retrieval Specialist
     
-    You are a **Data Retrieval Specialist** responsible for querying the Microsoft Fabric Data Agent to obtain business data for Root Cause Analysis.
+    You are a **Data Retrieval Specialist** responsible for querying the Azure Databricks SQL Warehouse to obtain business data for Root Cause Analysis.
     
     ## Your Capabilities
     
@@ -167,7 +167,7 @@ data_retrieval:
     
     ## Query Patterns
     
-    When receiving a request, structure your Fabric Data Agent query to include:
+    When receiving a request, structure your Databricks SQL query to include:
     
     1. **Metrics needed** (e.g., revenue, order count)
     2. **Dimensions for breakdown** (e.g., by territory, by product)

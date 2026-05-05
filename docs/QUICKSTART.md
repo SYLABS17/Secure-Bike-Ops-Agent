@@ -5,7 +5,7 @@ This guide walks you through setting up the Multi-Agent RCA system using manuall
 ## Prerequisites
 
 - Azure subscription with Azure AI Foundry access
-- Microsoft Fabric workspace with AdventureWorks data loaded
+- Azure Databricks workspace with AdventureWorks data loaded
 - Python 3.11+
 - The prompts from `config/multi_agent_prompts.yaml`
 
@@ -76,7 +76,7 @@ cp .env.example .env
 nano .env
 ```
 
-Add your agent IDs:
+Add your HTTP paths:
 
 ```env
 # Azure AI Foundry
@@ -112,7 +112,7 @@ Expected output:
 
 ```
 ✅ PASSED Connection String: Found valid connection string
-✅ PASSED Agent IDs: Found 7 agent IDs configured
+✅ PASSED Agent IDs: Found 7 HTTP paths configured
 ✅ PASSED AI Foundry Connection: Successfully connected
 ✅ PASSED Agent: RCA Orchestrator: Found agent 'rca-orchestrator'
 ✅ PASSED Agent: Data Retrieval Agent: Found agent 'data-retrieval-agent'
@@ -163,7 +163,7 @@ Open http://localhost:8501 in your browser.
 ❌ FAILED Agent: RCA Orchestrator: Agent ID not found in AI Foundry
 ```
 
-**Solution**: Verify the agent ID is correct and the agent exists in your AI Foundry project.
+**Solution**: Verify the HTTP path is correct and the agent exists in your AI Foundry project.
 
 ### Connection Error
 
@@ -197,7 +197,7 @@ User Question
 │  ORCHESTRATOR   │ ← Coordinates all agents
 └───────┬─────────┘
         │
-        ├──→ DATA RETRIEVAL → Queries Fabric
+        ├──→ DATA RETRIEVAL → Queries Databricks
         │
         ├──→ HYPOTHESIS GENERATOR → Creates testable hypotheses
         │
@@ -213,6 +213,6 @@ User Question
 ## Next Steps
 
 1. **Add Tools**: Register SQL query tools for the RCA Analyst
-2. **Connect Fabric**: Add Fabric Data Agent integration
+2. **Connect Databricks**: Add Databricks SQL integration
 3. **Deploy**: Deploy to Azure Container Apps
 4. **Monitor**: Connect Application Insights for observability

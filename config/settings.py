@@ -55,51 +55,38 @@ class AzureAISettings(BaseSettings):
     )
 
 
-class FabricSettings(BaseSettings):
-    """Microsoft Fabric Configuration"""
+class DatabricksSettings(BaseSettings):
+    """Azure Databricks SQL Warehouse Configuration"""
     
     model_config = SettingsConfigDict(
-        env_prefix="FABRIC_",
+        env_prefix="DATABRICKS_",
         env_file=".env",
         extra="ignore"
     )
     
-    # SQL Endpoint
-    sql_endpoint: str = Field(
+    server_hostname: str = Field(
         ...,
-        description="Fabric SQL Analytics endpoint"
+        description="Databricks workspace host, for example adb-xxx.azuredatabricks.net"
     )
     
-    database_name: str = Field(
+    http_path: str = Field(
         ...,
-        description="Lakehouse/Warehouse database name"
+        description="Databricks SQL Warehouse HTTP path"
     )
     
-    # Authentication
-    tenant_id: str = Field(
+    token: SecretStr = Field(
         ...,
-        description="Azure AD Tenant ID"
+        description="Databricks access token"
     )
     
-    client_id: Optional[str] = Field(
-        default=None,
-        description="Service Principal Client ID (optional, uses DefaultAzureCredential if not set)"
+    catalog: str = Field(
+        default="main",
+        description="Unity Catalog catalog containing RCA tables"
     )
     
-    client_secret: Optional[SecretStr] = Field(
-        default=None,
-        description="Service Principal Client Secret"
-    )
-    
-    # Connection settings
-    connection_timeout: int = Field(
-        default=30,
-        description="Connection timeout in seconds"
-    )
-    
-    query_timeout: int = Field(
-        default=300,
-        description="Query timeout in seconds"
+    schema: str = Field(
+        default="rca_demo",
+        description="Unity Catalog schema containing RCA tables"
     )
     
     # Schema prefix for AdventureWorks tables
@@ -304,7 +291,7 @@ class Settings(BaseSettings):
     
     # Nested settings
     azure_ai: AzureAISettings = Field(default_factory=AzureAISettings)
-    fabric: FabricSettings = Field(default_factory=FabricSettings)
+    databricks: DatabricksSettings = Field(default_factory=DatabricksSettings)
     cache: CacheSettings = Field(default_factory=CacheSettings)
     observability: ObservabilitySettings = Field(default_factory=ObservabilitySettings)
     rca: RCASettings = Field(default_factory=RCASettings)
@@ -330,8 +317,8 @@ def get_azure_ai_settings() -> AzureAISettings:
     return get_settings().azure_ai
 
 
-def get_fabric_settings() -> FabricSettings:
-    return get_settings().fabric
+def get_databricks_settings() -> DatabricksSettings:
+    return get_settings().databricks
 
 
 def get_rca_settings() -> RCASettings:

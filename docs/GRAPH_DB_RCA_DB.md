@@ -108,7 +108,7 @@ The RCA Agent can use `RCA DB` as an explainability and memory layer:
 1. Store the investigation observation.
 2. Link metric, period, and segment context.
 3. Add candidate drivers and confidence scores.
-4. Attach evidence from Fabric, SQL, files, or human input.
+4. Attach evidence from Databricks, SQL, files, or human input.
 5. Connect recommendations and owners.
 6. Produce a report that is traceable back to evidence.
 7. Retain historical investigations for pattern reuse.

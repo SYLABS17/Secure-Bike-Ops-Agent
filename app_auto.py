@@ -183,14 +183,14 @@ def render_discovered_config(config):
     else:
         st.sidebar.success("✅ All 7 agents available!")
     
-    # Fabric status
+    # Databricks status
     st.sidebar.markdown("---")
-    st.sidebar.markdown("### 📊 Fabric Data Agent")
-    if config.fabric_workspace_id and config.fabric_data_agent_id:
+    st.sidebar.markdown("### 📊 Databricks SQL")
+    if config.databricks_server_hostname and config.databricks_http_path:
         st.sidebar.success("✅ Connected")
     else:
         st.sidebar.warning("⚠️ Not configured")
-        st.sidebar.caption("Set FABRIC_WORKSPACE_ID and FABRIC_DATA_AGENT_ID")
+        st.sidebar.caption("Set DATABRICKS_SERVER_HOSTNAME and DATABRICKS_HTTP_PATH")
 
 def render_phase_timeline(current_phase: Optional[Phase], timings: Dict[str, int]):
     """Render investigation phase timeline."""
@@ -313,7 +313,7 @@ async def run_investigation_async(question: str, progress_container, auto_create
 def main():
     # Header
     st.markdown('<h1 class="main-header">🔍 Multi-Agent RCA System</h1>', unsafe_allow_html=True)
-    st.markdown('<p class="subtitle">Auto-Discovery • 7 Specialized Agents • Fabric Data Agent Integration</p>', unsafe_allow_html=True)
+    st.markdown('<p class="subtitle">Auto-Discovery • 7 Specialized Agents • Databricks SQL Integration</p>', unsafe_allow_html=True)
     
     # Check connection string
     conn_str = os.getenv("AZURE_AI_PROJECT_CONNECTION_STRING", "")
@@ -328,10 +328,10 @@ def main():
         AZURE_AI_PROJECT_CONNECTION_STRING=https://eastus.api.azureml.ms;sub-id;rg;project
         ```
         
-        2. (Optional) Set Fabric Data Agent:
+        2. (Optional) Set Databricks SQL:
         ```
-        FABRIC_WORKSPACE_ID=your-workspace-id
-        FABRIC_DATA_AGENT_ID=your-agent-id
+        DATABRICKS_SERVER_HOSTNAME=your-workspace-id
+        DATABRICKS_HTTP_PATH=your-agent-id
         ```
         
         3. Restart the app
@@ -471,7 +471,7 @@ def main():
         | Agent | Role | Responsibility |
         |-------|------|----------------|
         | 🎯 **Orchestrator** | Coordinator | Plans workflow, routes tasks |
-        | 📊 **Data Retrieval** | Data Fetcher | Queries Fabric Data Agent |
+        | 📊 **Data Retrieval** | Data Fetcher | Queries Databricks SQL |
         | 💡 **Hypothesis Generator** | Idea Generator | Creates testable hypotheses |
         | 📈 **RCA Analyst** | Statistician | Pareto, contribution, anomaly analysis |
         | ✅ **Validator** | Quality Checker | Validates findings |
@@ -480,7 +480,7 @@ def main():
         
         ### 📊 Data Flow
         ```
-        User Question → Orchestrator → Data Retrieval (Fabric Data Agent)
+        User Question → Orchestrator → Data Retrieval (Databricks SQL)
                                      → Hypothesis Generator
                                      → RCA Analyst
                                      → Validator
