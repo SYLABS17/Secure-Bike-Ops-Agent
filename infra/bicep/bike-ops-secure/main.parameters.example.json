@@ -1,0 +1,69 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "location": {
+      "value": "eastus2"
+    },
+    "resourceGroupName": {
+      "value": "rg-bike-ops-secure"
+    },
+    "namePrefix": {
+      "value": "bikeops"
+    },
+    "sqlAdminLogin": {
+      "value": "sqladminuser"
+    },
+    "sqlAdminPassword": {
+      "value": "REPLACE_WITH_SECURE_VALUE_AT_DEPLOY_TIME"
+    },
+    "sqlAadAdminObjectId": {
+      "value": ""
+    },
+    "sqlAadAdminLogin": {
+      "value": "sql-aad-admins"
+    },
+    "foundryModelDeploymentName": {
+      "value": "gpt-4o"
+    },
+    "foundryModelName": {
+      "value": "gpt-4o"
+    },
+    "foundryModelVersion": {
+      "value": "2024-11-20"
+    },
+    "foundryModelSkuName": {
+      "value": "Standard"
+    },
+    "foundryModelSkuCapacity": {
+      "value": 10
+    }
+  }
+}{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "location": {
+      "value": "eastus2"
+    },
+    "resourceGroupName": {
+      "value": "rg-bike-ops-secure"
+    },
+    "namePrefix": {
+      "value": "bikeops"
+    },
+    "sqlAdminLogin": {
+      "value": "sqlbootstrap"
+    },
+    "sqlAdminPassword": {
+      "value": "REPLACE_WITH_A_STRONG_BOOTSTRAP_PASSWORD"
+    },
+    "tags": {
+      "value": {
+        "workload": "bike-operations-rca",
+        "environment": "secure-synthetic",
+        "dataClassification": "synthetic"
+      }
+    }
+  }
+}

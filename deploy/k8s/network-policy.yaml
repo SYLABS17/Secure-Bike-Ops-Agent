@@ -1,0 +1,18 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: bike-ops-private-ingress-egress
+  namespace: bike-ops
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 10.40.0.0/16
+        - ipBlock:
+            cidr: 10.41.0.0/16
+      ports:
+        - protocol: TCP
+          port: 8000

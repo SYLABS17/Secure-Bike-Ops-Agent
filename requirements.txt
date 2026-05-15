@@ -8,6 +8,8 @@ azure-monitor-opentelemetry>=1.2.0
 # Data connectivity
 databricks-sql-connector>=3.1.0
 sqlalchemy>=2.0.25
+pyodbc>=5.1.0
+mcp>=1.9.0
 
 # API Framework
 fastapi>=0.109.0

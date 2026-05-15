@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bike-ops-config
+  namespace: bike-ops
+data:
+  BIKE_OPS_MCP_ENDPOINT: "http://sql-mcp.bikeops.internal/mcp"
+  BIKE_OPS_FABRIC_MCP_ENDPOINT: "http://fabric-mcp.bikeops.internal/mcp"
+  BIKE_OPS_SQL_SERVER: "REPLACE_SQL_SERVER.database.windows.net"
+  BIKE_OPS_SQL_AUTH_MODE: "managed_identity"
+  FABRIC_SQL_ENDPOINT: "REPLACE_FABRIC_WORKSPACE_ID.datawarehouse.fabric.microsoft.com"
+  ENABLE_PUBLIC_DOCS: "false"
+  MCP_TRANSPORT: "sse"

@@ -1,338 +1,203 @@
-# RCA Agent Architecture
+# Bike Operations Enterprise RCA — Architecture (Microsoft Fabric Target)
 
-This document describes the complete architecture for the Enterprise RCA Agent: the logical components, runtime flow, Azure services, data model, security boundaries, observability design, deployment topology, and key tradeoffs.
+This document is the authoritative architecture for the secure bike operations
+enterprise RCA platform. It is **Microsoft Fabric specific** for the OLAP layer
+while keeping Azure SQL PaaS for OLTP, AKS for the API and MCP runtime, and
+Azure AI Foundry for the agent runtime.
 
-## Architecture Goals
+> Companion files:
+> - [DEPLOYMENT.md](DEPLOYMENT.md) — step-by-step deployment runbook.
+> - [SECURE_BIKE_OPS_AZURE.md](SECURE_BIKE_OPS_AZURE.md) — secure-network details.
 
-The architecture is optimized for:
+## 1. Goals and constraints
 
-- Explainable business root cause analysis.
-- Governed access to enterprise data in Azure Databricks.
-- Separation between language-model reasoning and deterministic analytics.
-- Secure handling of endpoints, secrets, workspace identifiers, and tenant information.
-- Extensibility across data domains beyond AdventureWorks.
-- A path from local demo to production deployment.
+- Single resource group, two VNets (operations and Foundry), peered.
+- OLTP in Azure SQL PaaS, one database per business unit, public access disabled.
+- OLAP in Microsoft Fabric: per-domain Lakehouse on OneLake plus a curated gold
+  Warehouse, on a private Fabric capacity.
+- Notebooks and pipelines in Fabric for ETL (OLTP → bronze → silver → gold).
+- Foundry agents reach data only through private MCP services on AKS.
+- No business data path traverses the public internet.
 
-## Non-Goals
-
-The architecture does not attempt to:
-
-- Replace enterprise BI semantic governance.
-- Prove statistical causality without business validation.
-- Give agents unrestricted SQL access to all enterprise data.
-- Store production secrets in the repository.
-- Treat the model response as the system of record for calculations.
-
-## Logical Architecture
+## 2. Logical architecture
 
 ```text
-+--------------------------------------------------------------------------------+
-|                                 Experience Layer                               |
-|                                                                                |
-|  Streamlit Apps          CLI Runners              Future API / Integration      |
-|  app_simple.py           run_direct.py            FastAPI or platform service   |
-|  app_clean.py            scripts/run_multi_agent.py                             |
-+---------------------------------------+----------------------------------------+
-                                        |
-                                        v
-+--------------------------------------------------------------------------------+
-|                               Orchestration Layer                              |
-|                                                                                |
-|  Manual Orchestrator       Auto Discovery Orchestrator       REST Orchestrator  |
-|  src/agent/*               src/agent/auto_discovery_*        src/agents/*       |
-|                                                                                |
-|  Responsibilities: intent parsing, workflow planning, phase control,            |
-|  specialist routing, tool invocation, state management, report assembly.        |
-+---------------------------------------+----------------------------------------+
-                                        |
-                                        v
-+--------------------------------------------------------------------------------+
-|                                  Agent Layer                                   |
-|                                                                                |
-|  Orchestrator | Data Retrieval | Hypothesis | RCA Analyst | Validator | Report |
-|                                                                                |
-|  Runs in Azure AI Foundry or through Azure AI compatible REST endpoints.        |
-+------------------------+------------------------------+------------------------+
-                         |                              |
-                         v                              v
-+------------------------------------+      +------------------------------------+
-|             Tool Layer             |      |             Data Layer             |
-|                                    |      |                                    |
-|  Databricks SQL Tool                   |      |  Azure Databricks Lakehouse        |
-|  Databricks SQL Tool            |      |  SQL Analytics Endpoint            |
-|  Pareto Analyzer                   |      |  AdventureWorks Delta Tables       |
-|  Contribution Analyzer             |      |  Gold RCA Views                    |
-|  Anomaly Detector                  |      |  Future Enterprise Domains         |
-+------------------+-----------------+      +------------------+-----------------+
-                   |                                       |
-                   v                                       v
-+--------------------------------------------------------------------------------+
-|                          Observability And Governance                          |
-|                                                                                |
-|  Structured logs, traces, metrics, Application Insights, Key Vault or secrets,  |
-|  managed identity, least privilege access, query limits, audit trail.           |
-+--------------------------------------------------------------------------------+
++-----------------------------------------------------------------------------+
+|                              Experience Layer                               |
+|  Internal callers (apps, tools) reach https://api.bikeops.internal          |
++-------------------------------------+---------------------------------------+
+                                      |
+                                      v
++-----------------------------------------------------------------------------+
+|                      Foundry Agent Runtime (private)                        |
+|                                                                             |
+|  BikeOpsEnterpriseMasterAgent                                               |
+|    +-- BikeOpsPartsAgent          +-- BikeOpsProductionAgent                |
+|    +-- BikeOpsLogisticsAgent      +-- BikeOpsSalesAgent                     |
+|                                                                             |
+|  Tools: private MCP (OLTP) + private MCP (Fabric OLAP). No public tools.    |
++-------------------------------------+---------------------------------------+
+                                      |
+                +---------------------+----------------------+
+                |                                            |
+                v                                            v
++----------------------------+              +-------------------------------------+
+|  Private MCP - OLTP (AKS)  |              |  Private MCP - Fabric OLAP (AKS)    |
+|  src/mcp/sql_mcp_server.py |              |  src/mcp/fabric_sql_mcp_server.py   |
+|  sql-mcp.bikeops.internal  |              |  fabric-mcp.bikeops.internal        |
++-------------+--------------+              +-----------------+-------------------+
+              |                                                |
+              v                                                v
++----------------------------+              +-------------------------------------+
+|  Azure SQL PaaS (OLTP)     |              |  Microsoft Fabric workspace         |
+|  bikeops_master            |              |  bike-ops-analytics                 |
+|  bikeops_parts             |  ETL via     |   +- lh_bikeops_parts               |
+|  bikeops_production        |  Fabric      |   +- lh_bikeops_production          |
+|  bikeops_logistics         |  notebooks + |   +- lh_bikeops_logistics           |
+|  bikeops_sales             |  pipelines   |   +- lh_bikeops_sales               |
+|  Private Endpoint only     +------------->|   +- Warehouse: bikeops_gold        |
++----------------------------+              +-------------------------------------+
+              ^                                                |
+              |                                                |
+        Fabric managed PE -------------- private link to ------+
+        (Workspace -> SQL)              Fabric tenant
 ```
 
-## Component Inventory
+## 3. Data architecture
 
-| Layer | Component | Files | Responsibility |
+### 3.1 OLTP (Azure SQL PaaS)
+
+- One server, five databases: `bikeops_master`, `bikeops_parts`,
+  `bikeops_production`, `bikeops_logistics`, `bikeops_sales`.
+- Public network access disabled, reachable only via the SQL private endpoint
+  in the operations VNet.
+- Synthetic seed lives under [data/sql/bike_ops](../data/sql/bike_ops).
+
+### 3.2 OLAP (Microsoft Fabric)
+
+| Layer | Fabric item | Storage | Loaded by |
 | --- | --- | --- | --- |
-| Experience | Streamlit apps | `app.py`, `app_simple.py`, `app_clean.py`, `app_auto.py`, `app_copilot.py` | Interactive local user interfaces. |
-| Experience | CLI runners | `run_direct.py`, `run_auto.py`, `run_simple.py`, `scripts/run_multi_agent.py` | Scriptable demos and investigation entry points. |
-| Orchestration | Azure AI orchestration | `src/agent/orchestrator.py`, `src/agent/manual_orchestrator.py`, `src/agent/auto_discovery_orchestrator.py` | Coordinates specialist agents and phases. |
-| Orchestration | REST-oriented orchestration | `src/agents/orchestrator.py`, `src/clients/azure_ai_client.py` | Lightweight API-key-compatible agent workflow. |
-| Agent config | Prompt definitions | `config/prompts.yaml`, `config/multi_agent_prompts.yaml`, `src/agents/registry.py` | Defines roles, behavior, and system instructions. |
-| Data access | Databricks SQL connector | `src/data/databricks_connector.py`, `src/tools/sql_query_tool.py` | Connects to Databricks SQL warehouse with Azure identity. |
-| Data access | Databricks SQL | `src/tools/databricks_sql_tool.py` | Optional natural language SQL warehouse integration. |
-| Analytics | Deterministic analysis | `src/analytics/*.py`, `src/tools/analysis_tool.py` | Pareto, contribution, and anomaly analysis. |
-| Configuration | Runtime settings | `.env.example`, `.env.simple`, `src/config/settings.py` | Environment-driven configuration. |
-| Observability | Logging and tracing | `src/agent/observability.py` | Investigation traces, metrics, and structured logging. |
-| Documentation | Docs | `docs/*.md` | Business, architecture, deployment, and quickstart guidance. |
+| Bronze | `lh_bikeops_<domain>` Lakehouse | OneLake Delta | [fabric/notebooks/01_bronze_ingest_from_oltp.py](../fabric/notebooks/01_bronze_ingest_from_oltp.py) |
+| Silver | Same Lakehouse, `silver_*` tables | OneLake Delta | [fabric/notebooks/02_silver_curate.py](../fabric/notebooks/02_silver_curate.py) |
+| Gold   | `bikeops_gold` Warehouse | Warehouse storage | [fabric/warehouse/03_gold_warehouse_load.sql](../fabric/warehouse/03_gold_warehouse_load.sql) |
 
-## Agent Architecture
+- One Lakehouse per business unit so Fabric workspace permissions match the
+  domain ownership model.
+- Gold Warehouse holds conformed dimensions and enterprise KPI facts used by
+  the master agent.
+- All Fabric items live in workspace `bike-ops-analytics`, bound to a private
+  Fabric capacity (`Microsoft.Fabric/capacities`, SKU `F2`+).
 
-The system is intentionally multi-agent because RCA is not a single task. It is a sequence of distinct cognitive and analytical steps.
+### 3.3 ETL flow
 
-| Agent | Input | Output | Why It Exists |
+```text
+Azure SQL OLTP  --(JDBC over Fabric managed PE)-->  Bronze Delta (Lakehouse)
+                                                          |
+                                                          v
+                                                  Silver Delta (Lakehouse)
+                                                          |
+                                                          v
+                                            Gold Warehouse (bikeops_gold)
+```
+
+- Fabric workspace identity holds `db_datareader` on each OLTP database.
+- Fabric managed private endpoint to the Azure SQL server is required so
+  Fabric Spark sessions never use a public path.
+- A Fabric pipeline runs the bronze and silver notebooks per domain, then
+  triggers the gold warehouse script.
+
+## 4. Agent architecture
+
+The master agent and specialists are defined in
+[src/agents/bike_ops_agents.py](../src/agents/bike_ops_agents.py).
+Domain metadata is in [src/data/bike_ops_metadata.py](../src/data/bike_ops_metadata.py)
+and Fabric layout in [src/data/fabric_metadata.py](../src/data/fabric_metadata.py).
+
+| Agent | Owns | OLTP database | Fabric Lakehouse |
 | --- | --- | --- | --- |
-| Orchestrator | User question and optional context | Investigation plan and routed tasks | Keeps the workflow coherent and avoids ad hoc analysis. |
-| Data Retrieval | Investigation plan and schema | Relevant facts and summaries | Separates data access from analysis reasoning. |
-| Hypothesis Generator | Question plus retrieved context | Ranked testable hypotheses | Forces explicit possible causes before conclusions. |
-| RCA Analyst | Data and hypotheses | Quantified findings | Applies deterministic statistics and impact calculations. |
-| Validator | Findings, data summaries, assumptions | Quality checks and caveats | Reduces unsupported claims and weak reasoning. |
-| Insight Synthesizer | Validated findings | Cross-cutting themes | Turns facts into business implications. |
-| Report Generator | Findings, themes, caveats | Executive RCA report | Produces a clear, consumable business artifact. |
+| BikeOpsEnterpriseMasterAgent | Enterprise routing, KPIs, handoff policy | `bikeops_master` | Reads gold `bikeops_gold` |
+| BikeOpsPartsAgent | Suppliers, components, inventory | `bikeops_parts` | `lh_bikeops_parts` |
+| BikeOpsProductionAgent | Plants, builds, downtime, scrap | `bikeops_production` | `lh_bikeops_production` |
+| BikeOpsLogisticsAgent | Carriers, shipments, exceptions | `bikeops_logistics` | `lh_bikeops_logistics` |
+| BikeOpsSalesAgent | Dealer demand, revenue, margin | `bikeops_sales` | `lh_bikeops_sales` |
 
-## Runtime Sequence
+Each `AgentHandoff` produced by the master now carries:
 
-```text
-1. User submits question
-   Example: "Why did revenue decline in Q4 compared with Q3?"
+- `database` — domain OLTP database for transactional facts.
+- `fabric_lakehouse` and `fabric_sql_endpoint_database` — domain OLAP layer.
+- `fabric_warehouse` — `bikeops_gold` for cross-domain comparisons.
+- `private_tool_endpoint` — OLTP MCP path.
+- `private_fabric_mcp_endpoint` — Fabric MCP path.
 
-2. Orchestrator extracts intent
-   Metric: revenue
-   Baseline: Q3
-   Comparison: Q4
-   Candidate dimensions: time, territory, product, customer
+## 5. Tool architecture
 
-3. Data Retrieval prepares queries
-   Tables: sales order header, sales order detail, product, territory, customer
-   Measures: revenue, order count, units, average selling price, discount
-
-4. Databricks returns governed data
-   Results are summarized into structured JSON for downstream agents and tools.
-
-5. Hypothesis Generator creates hypotheses
-   Examples: territory mix shift, category volume decline, discount pressure.
-
-6. RCA Analyst quantifies drivers
-   Contribution analysis, Pareto analysis, anomaly checks, trend review.
-
-7. Validator reviews evidence
-   Checks sample size, missing dimensions, correlation versus causation, outliers.
-
-8. Insight Synthesizer connects patterns
-   Identifies broader business implications.
-
-9. Report Generator produces answer
-   Ranked root causes, evidence, caveats, and recommendations.
-```
-
-## Data Architecture
-
-The recommended data foundation is a Databricks Lakehouse with three practical layers.
-
-```text
-Raw Files
-  |
-  v
-Bronze or Raw Lakehouse Files
-  |
-  v
-Silver Delta Tables
-  Standardized names, types, keys, and ingestion metadata
-  |
-  v
-Gold RCA Views
-  Business-friendly joins and metrics for agent access
-  |
-  v
-Databricks SQL Analytics Endpoint or Databricks SQL
-  |
-  v
-RCA Agent Tools
-```
-
-### AdventureWorks Demonstration Model
-
-The demonstration model should include:
-
-- Sales order header for order-level date, customer, territory, subtotal, tax, freight, and total due.
-- Sales order detail for line-level product, quantity, unit price, discount, and line total.
-- Product, product category, and product subcategory dimensions.
-- Customer dimension.
-- Sales territory dimension.
-- Date dimension for period comparisons.
-- Gold view such as `adventureworks_sales_rca` for common RCA queries.
-
-The business-case document includes an example notebook and SQL view: [BUSINESS_CASE.md](BUSINESS_CASE.md).
-
-## Tool Architecture
-
-Language models are used for planning, interpretation, and synthesis. Deterministic tools are used for calculations and data access.
-
-| Tool | Purpose | Design Notes |
+| Tool | File | Scope |
 | --- | --- | --- |
-| SQL query tool | Execute Databricks SQL queries and return JSON | Should be constrained with row limits and schema allowlists before production. |
-| Databricks SQL tool | Natural language access to Databricks SQL | Useful for semantic model workflows, but requires capability validation. |
-| Pareto analyzer | Find the vital few contributors | Deterministic and explainable. |
-| Contribution analyzer | Quantify dimension-level impact | Useful for period-over-period variance. |
-| Anomaly detector | Flag unusual values | Supports z-score, IQR, or related methods. |
+| OLTP SQL MCP | [src/mcp/sql_mcp_server.py](../src/mcp/sql_mcp_server.py) | Read-only SELECT, table-allowlisted per domain, against Azure SQL via private endpoint. |
+| Fabric SQL MCP | [src/mcp/fabric_sql_mcp_server.py](../src/mcp/fabric_sql_mcp_server.py) | Read-only SELECT against Fabric Lakehouse SQL endpoints (silver) and the gold Warehouse. |
+| Bike Ops API | [src/api/bike_ops_api.py](../src/api/bike_ops_api.py) | Exposes `/architecture`, `/domains`, `/investigations`. |
 
-## Configuration Architecture
+Both MCPs run in AKS as separate Deployments behind internal load balancers:
+`sql-mcp.bikeops.internal` (10.40.0.51) and `fabric-mcp.bikeops.internal`
+(10.40.0.52). Foundry agents call them through the injected agent subnet that
+peers into the operations VNet.
 
-Configuration is environment-driven. Committed files contain placeholders only.
+## 6. Network architecture
 
-| Variable Group | Examples | Purpose |
+| VNet | CIDR | Contents |
 | --- | --- | --- |
-| Azure AI | `AZURE_AI_ENDPOINT`, `AZURE_AI_API_KEY`, `AZURE_AI_MODEL_DEPLOYMENT` | Connect to Azure AI Foundry or AI Services. |
-| Agent IDs | `AGENT_ORCHESTRATOR_ID`, `AGENT_RCA_ANALYST_ID` | Bind local orchestration to pre-created agents. |
-| Databricks SQL | `DATABRICKS_SERVER_HOSTNAME`, `DATABRICKS_HTTP_PATH`, `DATABRICKS_CATALOG`, `DATABRICKS_SCHEMA`, `DATABRICKS_TABLE_PREFIX` | Query Lakehouse data through a SQL Warehouse. |
-| Databricks identity | `DATABRICKS_TOKEN` | Authenticate Databricks SQL Warehouse requests. |
-| Observability | `OBSERVABILITY_LOG_LEVEL`, `APPLICATIONINSIGHTS_CONNECTION_STRING` | Control logs and tracing exports. |
-| RCA controls | `RCA_MAX_DIMENSIONS_TO_ANALYZE`, `RCA_PARETO_THRESHOLD` | Tune analysis behavior. |
+| Operations | `10.40.0.0/16` | AKS, internal LBs (API, OLTP MCP, Fabric MCP), Azure SQL PE, ACR PE, Key Vault PE, Azure Firewall. |
+| Foundry | `10.41.0.0/16` | Foundry account VNet injection (agent subnet delegated to `Microsoft.App/environments`), private endpoints for BYO Storage, Search, Cosmos. |
 
-## Security Architecture
+- Peering between the two VNets carries agent to MCP traffic only.
+- Azure Firewall is the only egress path for AKS, with a narrow allowlist for
+  Entra, ARM, MCR, Azure Monitor, and platform package mirrors.
+- Microsoft Fabric is reached via tenant-level Fabric private link plus the
+  workspace managed private endpoint to Azure SQL.
+- No business data services have public network access enabled.
 
-### Secrets Boundary
+## 7. Security and governance
 
-Secrets must stay outside source control. The repository ignores `.env` and related local files. Production deployments should use Key Vault, Azure Container Apps secrets, GitHub Actions secrets, or managed identity.
+- Azure SQL: Entra-only auth, public access disabled, PE only, AKS pods auth
+  with workload identity (`ActiveDirectoryMsi`).
+- Fabric: tenant private link enabled, workspace bound to private capacity,
+  workspace identity authenticates to Azure SQL via Entra and to OneLake via
+  workspace RBAC, MCP authenticates as the AKS pod identity.
+- ACR, Key Vault, Storage, Search, Cosmos: all private endpoints, public
+  access disabled.
+- Foundry: VNet injection at account creation, BYO Storage / Search / Cosmos,
+  capability host wired to private connections.
+- MCP: SELECT-only guard, single-statement, table allowlist per domain.
 
-### Data Boundary
+## 8. Observability
 
-The agent should query only approved Lakehouse tables or views. The recommended production posture is:
+- Log Analytics workspace receives AKS, Azure SQL, ACR, Key Vault, Foundry,
+  and Storage diagnostics.
+- Application Insights is provisioned for the API and MCP services.
+- Fabric workspace activity is captured by the Fabric admin monitoring
+  workspace; route via Microsoft Purview if compliance requires it.
 
-- Use gold views for analysis-ready surfaces.
-- Restrict identity permissions to read-only access.
-- Apply row-level security or workspace access controls where required.
-- Avoid exposing raw sensitive columns to agent prompts.
-- Add query allowlisting for production.
+## 9. Future graph layer
 
-### Runtime Identity
+Reserved for phase 2:
 
-Local development can use Azure CLI or service principal authentication. Production should prefer managed identity where the hosting environment and target services support it.
+- Cosmos DB Gremlin with private endpoint, or
+- Neo4j on AKS with internal load balancer and private storage.
 
-## Observability Architecture
+Backlog items are tracked in `bikeops_master.dbo.graph_integration_backlog`.
 
-The intended trace hierarchy is:
+## 10. File map
 
-```text
-Investigation Span
-  |
-  +-- Data Retrieval Phase
-  |     +-- Databricks SQL Tool Call
-  |     +-- SQL Warehouse Tool Call
-  |
-  +-- Hypothesis Generation Phase
-  |
-  +-- Analysis Phase
-  |     +-- Pareto Tool Call
-  |     +-- Contribution Tool Call
-  |     +-- Anomaly Tool Call
-  |
-  +-- Validation Phase
-  |
-  +-- Synthesis Phase
-  |
-  +-- Report Generation Phase
-```
-
-Recommended metrics:
-
-- Investigation count, success count, and failure count.
-- End-to-end investigation duration.
-- Duration by phase and agent.
-- Tool call count, latency, and failure rate.
-- Query row counts and guarded truncation counts.
-- Token usage and estimated cost where available.
-- User acceptance or report quality feedback.
-
-## Deployment Architecture
-
-### Local Development
-
-```text
-Developer Machine
-  +-- Streamlit or CLI
-  +-- .env local secrets
-  +-- Azure CLI credential
-  +-- Azure AI Foundry
-  +-- Databricks SQL Endpoint
-```
-
-This is the fastest mode for prompt iteration and AdventureWorks validation.
-
-### Azure Container Apps Production Pattern
-
-```text
-User
-  |
-  v
-Azure Container Apps Ingress
-  |
-  v
-RCA Agent App or API
-  |
-  +-- Managed Identity or secret references
-  +-- Azure AI Foundry project
-  +-- Azure Databricks SQL Endpoint
-  +-- Application Insights
-  +-- Key Vault or Container Apps secrets
-```
-
-Container Apps is a strong fit when the app needs HTTP ingress, managed scaling, secret references, and Azure identity integration.
-
-### Azure Functions Pattern
-
-Azure Functions can work for shorter, event-driven RCA workflows, but long-running multi-agent investigations can hit timeout and orchestration constraints. Durable Functions may be needed if workflows become longer or require checkpointing.
-
-## Architecture Tradeoffs
-
-| Decision | Benefit | Cost Or Risk | Mitigation |
-| --- | --- | --- | --- |
-| Multi-agent workflow | Clear specialization, easier validation, better traceability | More orchestration complexity and latency | Keep roles stable, add phase metrics, cache data summaries. |
-| Deterministic analysis tools | Repeatable calculations and explainability | Requires tool maintenance and schema contracts | Keep analytics APIs small and test with fixtures. |
-| Databricks Lakehouse first | Strong Microsoft data integration and governance | Requires Databricks permissions and SQL endpoint setup | Provide AdventureWorks setup and verification scripts. |
-| Direct SQL support | Precise and auditable queries | Risk of broad or expensive queries | Add allowlists, row limits, query timeouts, and gold views. |
-| Databricks SQL support | Natural language access to governed data | Behavior depends on semantic model quality | Treat as optional and validate outputs. |
-| Environment configuration | Simple local setup | Local secret leakage risk | `.gitignore`, templates, secret scanning, production secret stores. |
-| Streamlit demo apps | Fast demo loop | Multiple variants can confuse production path | Choose one primary app before production hardening. |
-
-## Production Hardening Recommendations
-
-1. Choose a single production entry point.
-2. Add SQL allowlisting and schema-level guardrails.
-3. Add typed input and output schemas for investigations and reports.
-4. Add test fixtures for analytics calculations.
-5. Add prompt regression tests for known AdventureWorks scenarios.
-6. Add CI with unit tests, formatting checks, and secret scanning.
-7. Use managed identity or Key Vault for production credentials.
-8. Add Application Insights dashboards and alerts.
-9. Implement report review and feedback capture.
-10. Document supported metrics, dimensions, and caveats for each onboarded domain.
-
-## Failure Modes And Controls
-
-| Failure Mode | Example | Control |
-| --- | --- | --- |
-| Missing configuration | No Databricks endpoint or AI key | `verify_setup.py`, clear startup validation. |
-| Permission error | Identity cannot read Lakehouse | Workspace access checklist and least-privilege role assignment. |
-| Poor schema understanding | Agent queries wrong column | Schema registry, gold views, examples in prompts. |
-| Expensive query | Broad table scan | Query timeout, row limit, TOP insertion, allowlisted views. |
-| Unsupported conclusion | Model overstates causality | Validator role, caveats, confidence scoring. |
-| Secret exposure | Local `.env` committed | `.gitignore`, secret scanning, Key Vault, rotation procedures. |
-
-## Recommended Target State
-
-The recommended production target is a single hosted RCA service running in Azure Container Apps, using managed identity where possible, querying approved Databricks gold views, calling Azure AI Foundry agents, emitting Application Insights telemetry, and producing typed RCA reports that business users can review and accept or reject.
+| Concern | Files |
+| --- | --- |
+| OLTP infra | [infra/bicep/bike-ops-secure/secure-bike-ops.bicep](../infra/bicep/bike-ops-secure/secure-bike-ops.bicep) |
+| Subscription entrypoint | [infra/bicep/bike-ops-secure/main.bicep](../infra/bicep/bike-ops-secure/main.bicep) |
+| Fabric capacity | [infra/bicep/bike-ops-secure/fabric-capacity.bicep](../infra/bicep/bike-ops-secure/fabric-capacity.bicep) |
+| Fabric workspace provisioning | [scripts/provision_fabric_workspace.py](../scripts/provision_fabric_workspace.py) |
+| Fabric ETL | [fabric/notebooks/01_bronze_ingest_from_oltp.py](../fabric/notebooks/01_bronze_ingest_from_oltp.py), [fabric/notebooks/02_silver_curate.py](../fabric/notebooks/02_silver_curate.py), [fabric/warehouse/03_gold_warehouse_load.sql](../fabric/warehouse/03_gold_warehouse_load.sql) |
+| OLTP MCP | [src/mcp/sql_mcp_server.py](../src/mcp/sql_mcp_server.py) |
+| Fabric MCP | [src/mcp/fabric_sql_mcp_server.py](../src/mcp/fabric_sql_mcp_server.py) |
+| API | [src/api/bike_ops_api.py](../src/api/bike_ops_api.py) |
+| Master agent | [src/agents/bike_ops_agents.py](../src/agents/bike_ops_agents.py) |
+| AKS manifests | [deploy/k8s/kustomization.yaml](../deploy/k8s/kustomization.yaml) |
+| Synthetic data | [data/sql/bike_ops](../data/sql/bike_ops) |

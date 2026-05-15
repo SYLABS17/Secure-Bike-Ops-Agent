@@ -1,0 +1,69 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bike-ops-fabric-mcp
+  namespace: bike-ops
+  labels:
+    app.kubernetes.io/name: bike-ops-fabric-mcp
+    app.kubernetes.io/part-of: bike-ops-rca
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: bike-ops-fabric-mcp
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: bike-ops-fabric-mcp
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: bike-ops-mcp
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: fabric-mcp
+          image: REPLACE_ACR_LOGIN_SERVER/bike-ops-api:0.1.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - python
+            - -m
+            - src.mcp.fabric_sql_mcp_server
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: bike-ops-config
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bike-ops-fabric-mcp-ilb
+  namespace: bike-ops
+  annotations:
+    service.beta.kubernetes.io/azure-load-balancer-internal: "true"
+  labels:
+    app.kubernetes.io/name: bike-ops-fabric-mcp
+spec:
+  type: LoadBalancer
+  loadBalancerIP: 10.40.0.52
+  selector:
+    app.kubernetes.io/name: bike-ops-fabric-mcp
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

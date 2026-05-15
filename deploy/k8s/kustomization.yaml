@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - serviceaccounts.yaml
+  - api-deployment.yaml
+  - sql-mcp-deployment.yaml
+  - fabric-mcp-deployment.yaml
+  - network-policy.yaml

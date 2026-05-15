@@ -1,885 +1,264 @@
-# 🚀 RCA Agent Deployment Guide
+# Bike Operations Enterprise RCA — Deployment (Microsoft Fabric Target)
 
-## Complete Step-by-Step Guide for Azure AI Foundry + Azure Databricks
+This is the deployment runbook. Follow the sections in order. Every step keeps
+business data on private networks. Public endpoints are only used for control
+plane operations (Entra, ARM, MCR, Fabric REST).
 
----
-
-## 📋 Table of Contents
-
-1. [Prerequisites](#1-prerequisites)
-2. [Azure Resource Setup](#2-azure-resource-setup)
-3. [Azure Databricks Configuration](#3-microsoft-databricks-configuration)
-4. [Local Development Setup](#4-local-development-setup)
-5. [Create Agent Tools](#5-create-agent-tools)
-6. [Azure Deployment](#6-azure-deployment)
-7. [Testing & Validation](#7-testing--validation)
-8. [Production Checklist](#8-production-checklist)
-9. [Troubleshooting](#9-troubleshooting)
-
----
+> Architecture: [ARCHITECTURE.md](ARCHITECTURE.md)
+> Network detail: [SECURE_BIKE_OPS_AZURE.md](SECURE_BIKE_OPS_AZURE.md)
 
 ## 1. Prerequisites
 
-### 1.1 Required Accounts & Access
+| Requirement | Notes |
+| --- | --- |
+| Azure subscription, Owner on target scope | Required to create RG-level role assignments and Fabric capacity. |
+| Microsoft Fabric tenant admin access | Required to enable Fabric tenant private link and approve managed private endpoints. |
+| Entra ID group(s) for Fabric capacity admins and SQL AAD admins | Object IDs are passed to Bicep. |
+| Region with capacity for AKS, Azure SQL, Foundry, Fabric F2+, AI Search, Cosmos DB | `eastus2` and `westus3` are commonly tested. |
+| `az` CLI 2.60+, `bicep` 0.27+ | The repo scripts call `az bicep build` and `az deployment sub create`. |
+| `kubectl` 1.29+ | For AKS manifests. |
+| A jumpbox or self-hosted runner inside the operations VNet | Required to run SQL seeding, Fabric REST calls, and ACR pushes after public access is disabled. |
 
-| Requirement | Details |
-|-------------|---------|
-| Azure Subscription | With contributor access |
-| Azure Databricks | Capacity (F2 or higher for production) |
-| Azure AI Foundry | Access to create AI projects |
-| Python | 3.11 or higher |
+## 2. One-time tenant prep
 
-### 1.2 Required Tools
+1. Enable Microsoft Fabric tenant private link in the Fabric admin portal.
+2. Create an Entra group for Fabric capacity admins (for example,
+   `g-fabric-bikeops-admins`) and capture its object ID.
+3. Create an Entra group for SQL AAD admins (for example,
+   `g-sql-bikeops-admins`) and capture its object ID.
+4. Register Azure resource providers (run once per subscription):
 
-```bash
-# Install Azure CLI
-curl -sL https://aka.ms/InstallAzureCLIDeb | sudo bash
-
-# Install Azure CLI ML extension
-az extension add -n ml
-
-# Verify installations
-az --version
-python --version
-```
-
-### 1.3 Required Azure Resource Providers
-
-```bash
-# Register required providers
-az provider register --namespace Microsoft.MachineLearningServices
+```powershell
+az provider register --namespace Microsoft.ContainerService
+az provider register --namespace Microsoft.Sql
+az provider register --namespace Microsoft.ContainerRegistry
+az provider register --namespace Microsoft.KeyVault
+az provider register --namespace Microsoft.Network
+az provider register --namespace Microsoft.OperationalInsights
+az provider register --namespace Microsoft.Insights
 az provider register --namespace Microsoft.CognitiveServices
+az provider register --namespace Microsoft.Search
+az provider register --namespace Microsoft.DocumentDB
 az provider register --namespace Microsoft.Storage
+az provider register --namespace Microsoft.Fabric
+az provider register --namespace Microsoft.App
 ```
 
----
+## 3. Deploy Azure infra (RG, VNets, AKS, SQL, Foundry, Fabric capacity)
 
-## 2. Azure Resource Setup
+Edit a parameters file based on the example:
 
-### 2.1 Create Resource Group
-
-```bash
-# Set variables
-export RESOURCE_GROUP="rca-agent-rg"
-export LOCATION="eastus"  # Choose: eastus, westus2, westeurope, etc.
-
-# Create resource group
-az group create \
-  --name $RESOURCE_GROUP \
-  --location $LOCATION
+```powershell
+Copy-Item infra\bicep\bike-ops-secure\main.parameters.example.json `
+          infra\bicep\bike-ops-secure\main.parameters.json
 ```
 
-### 2.2 Create Azure AI Foundry Hub & Project
+Set at minimum:
 
-#### Option A: Via Azure Portal (Recommended for first time)
+- `resourceGroupName`, `location`
+- `sqlAdminLogin`, `sqlAdminPassword` (secure)
+- `sqlAadAdminObjectId`, `sqlAadAdminLogin`
+- `fabricCapacityAdmins` (array of object IDs or UPNs)
+- `fabricSkuName` (`F2` for the smallest production-grade SKU)
 
-1. Go to [Azure AI Foundry Portal](https://ai.azure.com)
-2. Click **"+ New project"**
-3. Configure:
-   - **Project name**: `rca-agent-project`
-   - **Hub**: Create new or select existing
-   - **Resource group**: Select `rca-agent-rg`
-4. Click **Create**
-5. Once created, go to **Settings** → **Properties**
-6. Copy the **Project connection string** (you'll need this)
+What-if and deploy:
 
-#### Option B: Via Azure CLI
-
-```bash
-# Create AI Hub
-az ml workspace create \
-  --name "rca-agent-hub" \
-  --resource-group $RESOURCE_GROUP \
-  --kind hub \
-  --location $LOCATION
-
-# Create AI Project under the hub
-az ml workspace create \
-  --name "rca-agent-project" \
-  --resource-group $RESOURCE_GROUP \
-  --kind project \
-  --hub-id /subscriptions/<sub-id>/resourceGroups/$RESOURCE_GROUP/providers/Microsoft.MachineLearningServices/workspaces/rca-agent-hub
+```powershell
+./scripts/deploy_bike_ops_secure.ps1 -WhatIfOnly
+./scripts/deploy_bike_ops_secure.ps1
 ```
 
-### 2.3 Deploy GPT-4o Model
+The deployment provisions:
 
-1. In Azure AI Foundry portal, go to your project
-2. Navigate to **Deployments** → **+ Deploy model**
-3. Select **gpt-4o** (or gpt-4o-mini for cost savings)
-4. Configure:
-   - **Deployment name**: `gpt-4o` (keep this name for config compatibility)
-   - **Tokens per minute**: 30K+ recommended
-5. Click **Deploy**
+- Operations VNet `10.40.0.0/16` and Foundry VNet `10.41.0.0/16`, peered.
+- Private AKS, ACR, Key Vault, Azure SQL server with five databases, all
+  private endpoint.
+- Azure AI Foundry account with VNet injection into the Foundry agent subnet.
+- Microsoft Fabric capacity (`Microsoft.Fabric/capacities`) bound to the Entra
+  admins you specified.
+- Internal DNS records for `api.bikeops.internal`, `sql-mcp.bikeops.internal`,
+  `fabric-mcp.bikeops.internal`.
 
-### 2.4 Get Project Connection String
+Capture outputs (you will need them later):
 
-```bash
-# Format: <endpoint>;<subscription_id>;<resource_group>;<project_name>
-
-# From Azure Portal:
-# 1. Go to your AI Project
-# 2. Settings → Properties
-# 3. Copy "Project connection string"
-
-# Example format:
-# https://<region>.api.azureml.ms;<subscription-id>;<resource-group>;<project-name>
+```powershell
+$rg = "rg-bike-ops-secure"
+$out = az deployment sub show --name <deployment-name> --query properties.outputs -o json | ConvertFrom-Json
+$out.acrLoginServer.value
+$out.sqlServerFqdn.value
+$out.fabricCapacityId.value
+$out.privateApiFqdn.value
+$out.privateMcpFqdn.value
+$out.privateFabricMcpFqdn.value
 ```
 
-### 2.5 Create Service Principal (for Databricks authentication)
+## 4. Seed the OLTP databases
 
-```bash
-# Create Service Principal
-az ad sp create-for-rbac \
-  --name "rca-agent-sp" \
-  --role contributor \
-  --scopes /subscriptions/<subscription-id>/resourceGroups/$RESOURCE_GROUP
+Run from a jumpbox inside the operations VNet (no public path exists to SQL).
 
-# Save the output:
-# {
-#   "appId": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",      <- CLIENT_ID
-#   "displayName": "rca-agent-sp",
-#   "password": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",        <- CLIENT_SECRET
-#   "tenant": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"       <- TENANT_ID
-# }
+```powershell
+$env:BIKE_OPS_SQL_SERVER = $out.sqlServerFqdn.value
+$env:BIKE_OPS_SQL_ADMIN_USER = "sqladminuser"
+$env:BIKE_OPS_SQL_ADMIN_PASSWORD = "<bootstrap-password>"
+python scripts/seed_bike_ops_sql.py --auth-mode sql
 ```
 
----
+Then rotate the SQL admin secret out of the jumpbox and rely on Entra-only
+auth from AKS pods.
 
-## 3. Azure Databricks Configuration
+## 5. Provision the Microsoft Fabric workspace
 
-### 3.1 Get Databricks SQL Endpoint
+Still on the same jumpbox (the script needs Fabric REST and Azure SQL ARM
+visibility):
 
-1. Go to [Azure Databricks Portal](https://app.databricks.microsoft.com)
-2. Navigate to your **Workspace**
-3. Open your **Lakehouse** (with AdventureWorks data)
-4. Click **SQL analytics endpoint** in the top right
-5. In SQL endpoint view, click **Settings** (gear icon)
-6. Copy the **SQL connection string**
-
-```
-# Format: <workspace-name>.datawarehouse.databricks.microsoft.com
-# Example: myworkspace-abc123.datawarehouse.databricks.microsoft.com
+```powershell
+$sqlServerArmId = az sql server show -g $rg -n <sql-server-name> --query id -o tsv
+python scripts/provision_fabric_workspace.py `
+  --capacity-id $out.fabricCapacityId.value `
+  --sql-server-resource-id $sqlServerArmId `
+  --sql-server-fqdn $out.sqlServerFqdn.value
 ```
 
-### 3.2 Get Database Name
+This:
 
-The database name is your Lakehouse name. Find it in:
-- Azure Databricks workspace → Your Workspace → Lakehouse name
+1. Creates Fabric workspace `bike-ops-analytics`, bound to the new capacity.
+2. Creates Lakehouses `lh_bikeops_parts`, `lh_bikeops_production`,
+   `lh_bikeops_logistics`, `lh_bikeops_sales`.
+3. Creates Warehouse `bikeops_gold`.
+4. Requests a Fabric managed private endpoint to the Azure SQL server.
 
-### 3.3 Grant Service Principal Access to Databricks
+Approve the pending PE on the Azure SQL server:
 
-#### Option A: Workspace-level access (Easier)
+```powershell
+az network private-endpoint-connection list `
+  --id $sqlServerArmId --query "[?properties.provisioningState=='Pending']"
 
-1. In Azure Databricks workspace, go to your Workspace
-2. Click **Manage access** (top right)
-3. Click **+ Add people or groups**
-4. Search for your Service Principal name (`rca-agent-sp`)
-5. Assign **Contributor** role
-6. Click **Add**
+az network private-endpoint-connection approve `
+  --id <connection-id-from-previous-output> --description "Approved for Fabric workspace bike-ops-analytics"
+```
 
-#### Option B: Item-level access (More secure)
-
-1. Open your Lakehouse
-2. Click **Share**
-3. Add your Service Principal
-4. Grant **Read** and **ReadAll** permissions
-
-### 3.4 Verify AdventureWorks Tables Exist
-
-Run this in Databricks SQL warehouse to confirm:
+Grant the Fabric workspace identity `db_datareader` on each OLTP database
+(run as a SQL AAD admin from inside the VNet):
 
 ```sql
--- Check tables exist
-SELECT TABLE_NAME 
-FROM INFORMATION_SCHEMA.TABLES 
-WHERE TABLE_NAME LIKE 'adventureworks_%'
-ORDER BY TABLE_NAME;
-
--- Should return:
--- adventureworks_customer
--- adventureworks_product
--- adventureworks_productcategory
--- adventureworks_salesorderdetail
--- adventureworks_salesorderheader
--- adventureworks_salesterritory
--- ... etc
+CREATE USER [bike-ops-analytics] FROM EXTERNAL PROVIDER;
+ALTER ROLE db_datareader ADD MEMBER [bike-ops-analytics];
 ```
 
----
+## 6. Load the Fabric OLAP layer
 
-## 4. Local Development Setup
+In the Fabric portal (reached over Fabric private link):
 
-### 4.1 Clone/Setup Project
+1. Open workspace `bike-ops-analytics`.
+2. Import [fabric/notebooks/01_bronze_ingest_from_oltp.py](../fabric/notebooks/01_bronze_ingest_from_oltp.py)
+   and [fabric/notebooks/02_silver_curate.py](../fabric/notebooks/02_silver_curate.py).
+3. Set notebook parameters per domain (`parts`, `production`, `logistics`,
+   `sales`) and the OLTP server FQDN.
+4. Build a Fabric pipeline that runs the bronze notebook then the silver
+   notebook for each of the four domains.
+5. In the `bikeops_gold` Warehouse, run [fabric/warehouse/03_gold_warehouse_load.sql](../fabric/warehouse/03_gold_warehouse_load.sql).
 
-```bash
-# Navigate to project directory
-cd rca-agent
+## 7. Build and push the runtime image to private ACR
 
-# Create virtual environment
-python -m venv .venv
+From the jumpbox (ACR public access is disabled, build over PE):
 
-# Activate (Linux/Mac)
-source .venv/bin/activate
-
-# Activate (Windows)
-# .venv\Scripts\activate
-
-# Install dependencies
-pip install -r requirements.txt
+```powershell
+./scripts/build_push_bike_ops_images.ps1 -AcrName <acr-name>
 ```
 
-### 4.2 Create Environment File
+This pushes a single image used by both the API and the two MCP servers.
 
-```bash
-# Copy example to .env
-cp .env.example .env
+## 8. Configure AKS and apply manifests
 
-# Edit with your values
-nano .env  # or use your preferred editor
+```powershell
+az aks get-credentials -g $rg -n <aks-name> --overwrite-existing
 ```
 
-### 4.3 Configure .env File
+Update placeholders in [deploy/k8s/configmap.yaml](../deploy/k8s/configmap.yaml)
+and the deployment files:
 
-```bash
-# ==============================================================================
-# Azure AI Foundry Configuration
-# ==============================================================================
-AZURE_AI_PROJECT_CONNECTION_STRING=https://eastus.api.azureml.ms;YOUR_SUB_ID;rca-agent-rg;rca-agent-project
-AZURE_AI_MODEL_DEPLOYMENT=gpt-4o
-AZURE_AI_AGENT_NAME=rca-agent
+- `REPLACE_ACR_LOGIN_SERVER` → ACR login server.
+- `REPLACE_SQL_SERVER` → Azure SQL server FQDN.
+- `REPLACE_FABRIC_WORKSPACE_ID` → Fabric workspace SQL endpoint hostname
+  (`<workspace-id>.datawarehouse.fabric.microsoft.com`). Read it from the
+  Fabric workspace settings.
+- `REPLACE_API_MANAGED_IDENTITY_CLIENT_ID` → client ID of the API user-assigned
+  managed identity output by the deployment.
 
-# ==============================================================================
-# Azure Databricks Configuration
-# ==============================================================================
-DATABRICKS_SERVER_HOSTNAME=<your-workspace-host>.azuredatabricks.net
-DATABRICKS_HTTP_PATH=/sql/1.0/warehouses/<warehouse-id>
-DATABRICKS_TOKEN=<your-databricks-token>
-DATABRICKS_CATALOG=main
-DATABRICKS_SCHEMA=rca_demo
-DATABRICKS_TABLE_PREFIX=adventureworks_
+Apply:
 
-# ==============================================================================
-# Application Settings
-# ==============================================================================
-ENVIRONMENT=development
-DEBUG=true
-LOG_LEVEL=INFO
-
-# ==============================================================================
-# API Settings (for FastAPI)
-# ==============================================================================
-API_HOST=0.0.0.0
-API_PORT=8000
+```powershell
+kubectl apply -k deploy/k8s
+kubectl get svc -n bike-ops
 ```
 
-### 4.4 Verify Azure Authentication
+You should see internal IPs `10.40.0.50`, `10.40.0.51`, `10.40.0.52` for the
+three internal load balancers.
 
-```bash
-# Login to Azure CLI
-az login
+Grant the AKS pod identity SQL access:
 
-# Set subscription
-az account set --subscription "<your-subscription-id>"
+- On Azure SQL: create AAD user from the user-assigned identity, add
+  `db_datareader` on each OLTP database.
+- On Fabric: add the AAD user-assigned identity as a workspace `Viewer`, then
+  grant `db_datareader` on each Lakehouse SQL endpoint and the Warehouse.
 
-# Verify
-az account show
+## 9. Wire Foundry agents
+
+In Azure AI Foundry (private portal):
+
+1. Open project `bike-ops-project`.
+2. Add private OpenAPI / MCP tools that point at:
+   - `http://api.bikeops.internal/...`
+   - `http://sql-mcp.bikeops.internal/mcp` (OLTP)
+   - `http://fabric-mcp.bikeops.internal/mcp` (Fabric OLAP)
+3. Disable any public-internet grounding tools (Bing, web search, SharePoint,
+   browser automation).
+
+## 10. Validation
+
+Run from inside the VNet.
+
+```powershell
+nslookup api.bikeops.internal
+nslookup sql-mcp.bikeops.internal
+nslookup fabric-mcp.bikeops.internal
+nslookup <sql-server>.database.windows.net
+nslookup <workspace-id>.datawarehouse.fabric.microsoft.com
 ```
 
-### 4.5 Test Databricks Connection
+All must resolve to private IPs. Then health and architecture checks:
 
-Create a test script:
-
-```python
-# test_connection.py
-import os
-from dotenv import load_dotenv
-
-load_dotenv()
-
-# Test 1: Check environment variables
-print("=" * 50)
-print("Environment Variables Check")
-print("=" * 50)
-
-required_vars = [
-    "AZURE_AI_PROJECT_CONNECTION_STRING",
-    "DATABRICKS_SERVER_HOSTNAME",
-    "DATABRICKS_HTTP_PATH",
-    "DATABRICKS_TOKEN"
-]
-
-for var in required_vars:
-    value = os.getenv(var)
-    status = "✓" if value else "✗ MISSING"
-    display = value[:30] + "..." if value and len(value) > 30 else value
-    print(f"{status} {var}: {display}")
-
-print("\n" + "=" * 50)
-print("Import Test")
-print("=" * 50)
-
-try:
-    from src.data.databricks_connector import DatabricksConnector
-    print("✓ DatabricksConnector imported")
-except Exception as e:
-    print(f"✗ Import failed: {e}")
-
-try:
-    from src.agent.rca_agent import RCAAgent
-    print("✓ RCAAgent imported")
-except Exception as e:
-    print(f"✗ Import failed: {e}")
-
-try:
-    from src.analytics.pareto import ParetoAnalyzer
-    print("✓ Analytics modules imported")
-except Exception as e:
-    print(f"✗ Import failed: {e}")
-
-print("\n✓ All basic checks passed!")
+```powershell
+curl http://api.bikeops.internal/healthz
+curl http://api.bikeops.internal/architecture | jq .olap
 ```
 
-Run it:
-```bash
-python test_connection.py
+The `architecture` response must show `"engine": "Microsoft Fabric (OneLake Lakehouse + Warehouse)"`
+and the four domain Lakehouses.
+
+End-to-end query test:
+
+```powershell
+curl -X POST http://api.bikeops.internal/investigations `
+  -H "Content-Type: application/json" `
+  -d '{ "question": "Why did dealer revenue drop in EMEA last quarter?" }'
 ```
 
----
-
-## 5. Create Agent Tools
-
-Before running the agent, you need to create the tools that connect to your Databricks data. Create this file:
-
-### 5.1 Create SQL Query Tool
-
-```python
-# src/tools/sql_query_tool.py
-"""SQL Query Tool for RCA Agent"""
-
-import json
-import pandas as pd
-from typing import Optional
-import os
-from dotenv import load_dotenv
-
-load_dotenv()
-
-# For now, use a simplified connector that works with databricks-sql-connector
-def execute_sql_query(
-    query: str,
-    max_rows: int = 1000
-) -> str:
-    """
-    Execute a SQL query against the Databricks SQL warehouse.
-    
-    Args:
-        query: SQL query to execute
-        max_rows: Maximum rows to return
-        
-    Returns:
-        JSON string with query results
-    """
-    from databricks import sql
-
-    conn = sql.connect(
-        server_hostname=os.getenv("DATABRICKS_SERVER_HOSTNAME").replace("https://", "").rstrip("/"),
-        http_path=os.getenv("DATABRICKS_HTTP_PATH"),
-        access_token=os.getenv("DATABRICKS_TOKEN"),
-        catalog=os.getenv("DATABRICKS_CATALOG") or None,
-        schema=os.getenv("DATABRICKS_SCHEMA") or None,
-    )
-    
-    try:
-        query = query.strip().rstrip(";")
-        if " LIMIT " not in f" {query.upper()} ":
-            query = f"{query}\nLIMIT {max_rows}"
-
-        with conn.cursor() as cursor:
-            cursor.execute(query)
-            columns = [column[0] for column in cursor.description]
-            rows = cursor.fetchall()
-
-        df = pd.DataFrame([dict(zip(columns, row)) for row in rows])
-        
-        result = {
-            "success": True,
-            "row_count": len(df),
-            "columns": list(df.columns),
-            "data": df.head(100).to_dict(orient="records"),  # Limit for token efficiency
-            "summary": {
-                "total_rows": len(df),
-                "columns": len(df.columns)
-            }
-        }
-        
-        # Add basic stats for numeric columns
-        numeric_cols = df.select_dtypes(include=['number']).columns
-        if len(numeric_cols) > 0:
-            result["numeric_summary"] = df[numeric_cols].describe().to_dict()
-        
-        return json.dumps(result, default=str)
-        
-    except Exception as e:
-        return json.dumps({
-            "success": False,
-            "error": str(e),
-            "query": query
-        })
-    finally:
-        conn.close()
-
-
-def get_table_schema(table_name: str) -> str:
-    """
-    Get schema information for a table.
-    
-    Args:
-        table_name: Name of the table (without prefix)
-        
-    Returns:
-        JSON string with column information
-    """
-    prefix = os.getenv("DATABRICKS_TABLE_PREFIX", "adventureworks_")
-    full_name = f"{prefix}{table_name.lower()}" if not table_name.startswith(prefix) else table_name
-    
-    query = f"DESCRIBE TABLE {full_name}"
-    
-    return execute_sql_query(query)
-
-
-def list_available_tables() -> str:
-    """
-    List all AdventureWorks tables available for analysis.
-    
-    Returns:
-        JSON string with table list
-    """
-    prefix = os.getenv("DATABRICKS_TABLE_PREFIX", "adventureworks_")
-    
-    query = f"SHOW TABLES LIKE '{prefix}*'"
-    
-    return execute_sql_query(query)
-```
-
-### 5.2 Create Analysis Tool
-
-```python
-# src/tools/analysis_tool.py
-"""Statistical Analysis Tool for RCA Agent"""
-
-import json
-import pandas as pd
-from typing import Optional
-
-from src.analytics.pareto import ParetoAnalyzer
-from src.analytics.contribution import ContributionAnalyzer
-from src.analytics.anomaly import AnomalyDetector
-
-
-def analyze_pareto(
-    data_json: str,
-    dimension_column: str,
-    value_column: str,
-    threshold: float = 0.8
-) -> str:
-    """
-    Perform Pareto analysis to identify vital few contributors.
-    
-    Args:
-        data_json: JSON string of data (from SQL query)
-        dimension_column: Column to group by
-        value_column: Column with values to analyze
-        threshold: Cumulative threshold (default 0.8 = 80%)
-        
-    Returns:
-        JSON with Pareto analysis results
-    """
-    try:
-        data = json.loads(data_json)
-        if not data.get("success") or not data.get("data"):
-            return json.dumps({"error": "Invalid or empty data"})
-        
-        df = pd.DataFrame(data["data"])
-        
-        analyzer = ParetoAnalyzer(default_threshold=threshold)
-        result = analyzer.analyze(df, dimension_column, value_column)
-        summary = analyzer.get_pareto_summary(result)
-        
-        return json.dumps(summary, default=str)
-        
-    except Exception as e:
-        return json.dumps({"error": str(e)})
-
-
-def analyze_contribution(
-    data_json: str,
-    dimension_column: str,
-    baseline_column: str,
-    comparison_column: str
-) -> str:
-    """
-    Analyze contribution of each dimension to total change.
-    
-    Args:
-        data_json: JSON string of data with baseline and comparison values
-        dimension_column: Column to group by
-        baseline_column: Column with baseline period values
-        comparison_column: Column with comparison period values
-        
-    Returns:
-        JSON with contribution analysis
-    """
-    try:
-        data = json.loads(data_json)
-        if not data.get("success") or not data.get("data"):
-            return json.dumps({"error": "Invalid or empty data"})
-        
-        df = pd.DataFrame(data["data"])
-        
-        analyzer = ContributionAnalyzer()
-        contribution_df = analyzer.simple_contribution(
-            df, dimension_column, baseline_column, comparison_column
-        )
-        
-        result = {
-            "total_baseline": float(df[baseline_column].sum()),
-            "total_comparison": float(df[comparison_column].sum()),
-            "total_change": float(df[comparison_column].sum() - df[baseline_column].sum()),
-            "contributions": contribution_df.to_dict(orient="records")
-        }
-        
-        return json.dumps(result, default=str)
-        
-    except Exception as e:
-        return json.dumps({"error": str(e)})
-
-
-def detect_anomalies(
-    data_json: str,
-    dimension_column: str,
-    value_column: str,
-    method: str = "zscore",
-    threshold: float = 2.0
-) -> str:
-    """
-    Detect anomalies in the data.
-    
-    Args:
-        data_json: JSON string of data
-        dimension_column: Column with dimension values
-        value_column: Column with metric values
-        method: Detection method (zscore, iqr, modified_zscore)
-        threshold: Detection threshold
-        
-    Returns:
-        JSON with detected anomalies
-    """
-    try:
-        data = json.loads(data_json)
-        if not data.get("success") or not data.get("data"):
-            return json.dumps({"error": "Invalid or empty data"})
-        
-        df = pd.DataFrame(data["data"])
-        
-        detector = AnomalyDetector(z_threshold=threshold)
-        
-        if method == "iqr":
-            result = detector.detect_iqr(df, dimension_column, value_column)
-        elif method == "modified_zscore":
-            result = detector.detect_modified_zscore(df, dimension_column, value_column)
-        else:
-            result = detector.detect_zscore(df, dimension_column, value_column)
-        
-        summary = detector.get_anomaly_summary(result)
-        
-        return json.dumps(summary, default=str)
-        
-    except Exception as e:
-        return json.dumps({"error": str(e)})
-```
-
----
-
-## 6. Azure Deployment
-
-### 6.1 Create Azure Container Registry (Optional - for containerized deployment)
-
-```bash
-# Create ACR
-az acr create \
-  --resource-group $RESOURCE_GROUP \
-  --name rcaagentreg \
-  --sku Basic
-
-# Login to ACR
-az acr login --name rcaagentreg
-```
-
-### 6.2 Create Dockerfile
-
-```dockerfile
-# Dockerfile
-FROM python:3.11-slim
-
-# Install lightweight OS dependencies used by Python packages
-RUN apt-get update && apt-get install -y \
-    curl \
-    ca-certificates \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
-
-WORKDIR /app
-
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-COPY . .
-
-EXPOSE 8000
-
-CMD ["uvicorn", "src.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
-```
-
-### 6.3 Deploy to Azure Container Apps
-
-```bash
-# Create Container Apps Environment
-az containerapp env create \
-  --name rca-agent-env \
-  --resource-group $RESOURCE_GROUP \
-  --location $LOCATION
-
-# Build and push image
-az acr build \
-  --registry rcaagentreg \
-  --image rca-agent:v1 \
-  .
-
-# Deploy Container App
-az containerapp create \
-  --name rca-agent-app \
-  --resource-group $RESOURCE_GROUP \
-  --environment rca-agent-env \
-  --image rcaagentreg.azurecr.io/rca-agent:v1 \
-  --target-port 8000 \
-  --ingress external \
-  --registry-server rcaagentreg.azurecr.io \
-  --secrets \
-    azure-ai-conn="<your-connection-string>" \
-        databricks-token="<your-databricks-token>" \
-  --env-vars \
-    AZURE_AI_PROJECT_CONNECTION_STRING=secretref:azure-ai-conn \
-        DATABRICKS_TOKEN=secretref:databricks-token \
-        DATABRICKS_SERVER_HOSTNAME=<your-workspace-host>.azuredatabricks.net \
-        DATABRICKS_HTTP_PATH=/sql/1.0/warehouses/<warehouse-id> \
-        DATABRICKS_CATALOG=main \
-        DATABRICKS_SCHEMA=rca_demo \
-        DATABRICKS_TABLE_PREFIX=adventureworks_
-```
-
-### 6.4 Alternative: Deploy as Azure Function
-
-```bash
-# Create Function App
-az functionapp create \
-  --resource-group $RESOURCE_GROUP \
-  --consumption-plan-location $LOCATION \
-  --runtime python \
-  --runtime-version 3.11 \
-  --functions-version 4 \
-  --name rca-agent-func \
-  --storage-account <storage-account-name>
-
-# Deploy code
-func azure functionapp publish rca-agent-func
-```
-
----
-
-## 7. Testing & Validation
-
-### 7.1 Test Locally
-
-```python
-# test_rca_agent.py
-import os
-from dotenv import load_dotenv
-
-load_dotenv()
-
-from src.agent.rca_agent import RCAAgent, RCAContext
-from src.tools.sql_query_tool import execute_sql_query, list_available_tables
-
-# Test 1: List tables
-print("=" * 50)
-print("Test 1: List Available Tables")
-print("=" * 50)
-tables = list_available_tables()
-print(tables)
-
-# Test 2: Simple query
-print("\n" + "=" * 50)
-print("Test 2: Execute Simple Query")
-print("=" * 50)
-query = """
-SELECT TOP 5
-    TerritoryID,
-    SUM(TotalDue) as Revenue
-FROM adventureworks_salesorderheader
-GROUP BY TerritoryID
-ORDER BY Revenue DESC
-"""
-result = execute_sql_query(query)
-print(result)
-
-# Test 3: RCA Agent (if connection string configured)
-print("\n" + "=" * 50)
-print("Test 3: RCA Agent")
-print("=" * 50)
-
-conn_string = os.getenv("AZURE_AI_PROJECT_CONNECTION_STRING")
-if conn_string:
-    from src.tools.sql_query_tool import execute_sql_query
-    from src.tools.analysis_tool import analyze_pareto
-    
-    agent = RCAAgent(
-        project_connection_string=conn_string,
-        model_deployment="gpt-4o"
-    )
-    
-    # Register tools
-    agent.register_tool(execute_sql_query)
-    agent.register_tool(analyze_pareto)
-    
-    # Test investigation
-    context = RCAContext(
-        question="Which territories have the highest revenue?",
-        metric="revenue"
-    )
-    
-    result = agent.investigate(context, verbose=True)
-    print(f"\nSummary: {result.executive_summary}")
-else:
-    print("Skipping - AZURE_AI_PROJECT_CONNECTION_STRING not set")
-
-print("\n✓ All tests completed!")
-```
-
-### 7.2 Sample RCA Questions to Test
-
-```python
-# Sample questions for your RCA agent
-test_questions = [
-    # Revenue Analysis
-    "Which territories contributed most to total revenue?",
-    "What products generate the highest revenue?",
-    
-    # Comparison Analysis
-    "Compare Q1 vs Q2 sales by product category",
-    "Which regions showed the biggest change in order volume?",
-    
-    # Root Cause Investigation
-    "Why might the Accessories category have lower margins?",
-    "What factors correlate with high-value orders?",
-    
-    # Anomaly Detection
-    "Are there any unusual patterns in order values?",
-    "Which customers have abnormal purchasing behavior?"
-]
-```
-
----
-
-## 8. Production Checklist
-
-### Security
-- [ ] Service Principal has minimum required permissions
-- [ ] Secrets stored in Azure Key Vault
-- [ ] Network security (Private endpoints if needed)
-- [ ] API authentication enabled
-
-### Monitoring
-- [ ] Application Insights connected
-- [ ] Log Analytics workspace configured
-- [ ] Alerts set for failures
-- [ ] Token usage monitoring
-
-### Performance
-- [ ] Query caching enabled
-- [ ] Connection pooling configured
-- [ ] Rate limiting implemented
-- [ ] Timeout handling
-
-### Data
-- [ ] AdventureWorks tables loaded correctly
-- [ ] Column names sanitized
-- [ ] Date ranges verified
-- [ ] Sample queries tested
-
----
-
-## 9. Troubleshooting
-
-### Common Issues
-
-#### "Login failed for user"
-```bash
-# Check Service Principal has Databricks access
-# In Azure Databricks workspace: Workspace → Manage Access → Verify SP listed
-```
-
-#### "Databricks SQL connector not found"
-```bash
-# Install Databricks SQL connector 18
-curl https://packages.microsoft.com/keys/microsoft.asc | sudo apt-key add -
-curl https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/prod.list | sudo tee /etc/apt/sources.list.d/mssql-release.list
-sudo apt-get update
-sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18
-```
-
-#### "Model deployment not found"
-```bash
-# Verify deployment name matches
-az ml online-deployment list \
-  --resource-group $RESOURCE_GROUP \
-  --workspace-name rca-agent-project
-```
-
-#### "Token expired"
-```bash
-# Re-authenticate
-az login
-az account get-access-token --resource https://database.windows.net/
-```
-
-### Debug Mode
-
-```python
-# Enable debug logging
-import logging
-logging.basicConfig(level=logging.DEBUG)
-
-# Or in .env
-DEBUG=true
-LOG_LEVEL=DEBUG
-```
-
----
-
-## 📞 Support
-
-- **Azure AI Foundry Docs**: https://learn.microsoft.com/azure/ai-studio/
-- **Databricks SQL Docs**: https://learn.microsoft.com/databricks/data-warehouse/
-- **Databricks SQL connector**: https://learn.microsoft.com/sql/connect/odbc/
-
----
-
-## 🎉 Next Steps After Deployment
-
-1. **Test with sample questions** about AdventureWorks
-2. **Customize prompts** in `config/prompts.yaml` for your domain
-3. **Add more dimensions** to `config/schema.yaml`
-4. **Build a frontend** (Streamlit, React, or Power BI integration)
-5. **Set up CI/CD** for automated deployments
-
-Good luck with your RCA Agent! 🚀
+The plan should hand off to sales, logistics, production, and parts in order
+and reference `lh_bikeops_*` lakehouses and `bikeops_gold`.
+
+## 11. Day-2 operations
+
+- Rotate any SQL bootstrap secrets, then disable SQL admin login. From this
+  point, all access is Entra-only.
+- Schedule the Fabric pipeline to run nightly per domain.
+- Monitor:
+  - AKS pod health and ingress IP reachability.
+  - Azure SQL DTU/vCore usage.
+  - Fabric capacity utilization (CU%).
+  - Fabric pipeline run history and notebook errors.
+  - Foundry agent runs and tool latency.
+- Patch:
+  - AKS node images monthly.
+  - ODBC Driver 18 in the container image when Microsoft releases updates.
+  - Fabric notebooks alongside any OLTP schema changes.
